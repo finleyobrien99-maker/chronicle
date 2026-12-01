@@ -1,0 +1,126 @@
+import { Bd, B_MOVE, Dc, Ev, Gd, Jb, R_HORSE, W } from '../shared/data';
+import { S, F_GENERAL, F_VETERAN, key, log, sHist, sTok, type Polity, type Settlement } from './state';
+import { R, clamp } from './rng';
+import { addEv, die, makeNotable, pLink, titles } from './people';
+import { astar, lvl } from './tiles';
+
+export interface Army {
+  id:number; polity:number; commander:number; soldiers:number[]; home:number;
+  x:number; y:number; path:number[]; step:number; goal:number; supply:number;
+  morale:number; strength:number; status:'mustering'|'marching'|'besieging'|'fighting'|'returning'|'disbanded';
+  war:number; raised:number; veterans:boolean; loot:number; equipment:number;
+}
+
+function drawFood(s:Settlement, amount:number){
+  let drawn=0;
+  for(const good of [Gd.GRAIN,Gd.MEAT]){
+    const q=Math.min(Math.max(0,s.stock[good]),amount-drawn);
+    s.stock[good]-=q; drawn+=q;
+  }
+  return drawn;
+}
+export function muster(pol:Polity,enemy:Polity){
+  const war=key(pol.id,enemy.id), p=S.ppl;
+  if(S.armies.some(a=>a.war===war && a.polity===pol.id && a.status!=='disbanded'))return;
+  let home:Settlement|undefined,target:Settlement|undefined,closest=Infinity;
+  for(const s of pol.list){
+    if(!s.alive || s.polity!==pol.id || s.adults<4)continue;
+    for(const t of enemy.list){
+      if(!t.alive || t.polity!==enemy.id)continue;
+      const distance=(s.x-t.x)**2+(s.y-t.y)**2;
+      if(distance<closest){home=s;target=t;closest=distance;}
+    }
+  }
+  if(!home || !target || closest>120**2)return;
+  const path=astar(home.tile,target.tile,6000);
+  if(!path || path.length<2)return;
+  const quota=Math.min(pol.era===0?28:80*(pol.era+1)**2,Math.max(3,Math.floor(home.adults*(pol.gov==='empire'?.18:pol.gov==='band'?.1:.14)*(.6+pol.legitimacy*.5)*(1+Math.min(.6,pol.wars.size*.12)))));
+  const ready:number[]=[],levies:number[]=[];
+  for(const i of home.res){
+    const age=S.year-p.born[i];
+    if(!p.alive[i]||p.sett[i]!==home.id||p.army[i]||p.uid[i]===pol.ruler||age<18||age>55||p.health[i]<.45)continue;
+    if(p.job[i]===Jb.SOLDIER && home.cnt[Bd.BARRACKS])ready.push(i);
+    else if(p.sex[i]===1 || pol.era>=6 || pol.culture%3===0)levies.push(i);
+  }
+  const slots=[...new Set([...ready,...levies])].slice(0,quota);
+  if(slots.length<2)return;
+  const id=S.nextArmy++, commander=slots.reduce((best,i)=>p.skill[i]+p.renown[i]*.015+(p.job[i]===Jb.SOLDIER?1:0)>p.skill[best]+p.renown[best]*.015+(p.job[best]===Jb.SOLDIER?1:0)?i:best);
+  const soldiers=slots.map(i=>p.uid[i]);
+  for(const i of slots){p.army[i]=id;addEv(p.uid[i],Ev.LEVIED,home.id,target.id);}
+  makeNotable(commander,F_GENERAL);titles.set(p.uid[commander],'General');
+  const weapons=Math.min(home.stock[Gd.WEAPONS],slots.length);
+  home.stock[Gd.WEAPONS]-=weapons;
+  const supply=drawFood(home,slots.length*2.5);
+  home.price[Gd.GRAIN]*=1+Math.min(.12,supply/Math.max(1,home.pop)*.2);
+  const a:Army={id,polity:pol.id,commander:p.uid[commander],soldiers,home:home.id,x:home.x,y:home.y,path,step:0,goal:target.id,supply,morale:.85,strength:slots.length,status:'mustering',war,raised:S.year,veterans:false,loot:0,equipment:weapons/slots.length};
+  S.armies.push(a);
+  log(pol,`${pLink(a.commander)} mustered ${soldiers.length} people in ${sTok(home)} for a march to ${sTok(target)}.`,pol.id===S.player?1:0);
+  return a;
+}
+function returnHome(a:Army){
+  const origin=S.setts[a.home],home=origin.alive && origin.polity===a.polity?origin:S.pols[a.polity].list.find(s=>s.alive && s.polity===a.polity);
+  if(!home){disband(a);return;}
+  const tile=Math.round(a.y)*W+Math.round(a.x);
+  const path=home.id===a.home && a.path[a.step]===tile ? a.path.slice(0,a.step+1).reverse():astar(tile,home.tile,6000);
+  if(!path?.length){disband(a);return;}
+  a.path=path;a.step=0;a.home=home.id;a.status='returning';
+}
+export function disband(a:Army){
+  const p=S.ppl,home=S.setts[a.home];
+  for(const uid of a.soldiers){const i=p.slot(uid);if(i<0||p.army[i]!==a.id)continue;
+    p.army[i]=0;p.wealth[i]+=a.loot/Math.max(1,a.soldiers.length);
+    if(home.alive)p.sett[i]=home.id;
+    p.flags[i]|=F_VETERAN;addEv(uid,Ev.RETURNED,a.home);
+  }
+  if(home.alive)home.stock[Gd.GRAIN]+=a.supply;
+  a.supply=0;a.soldiers=[];a.strength=0;a.status='disbanded';
+}
+function feed(a:Army){
+  const p=S.ppl,s=S.setts[a.home],n=a.soldiers.length,tile=Math.round(a.y)*W+Math.round(a.x);
+  const near=Math.hypot(a.x-s.x,a.y-s.y);
+  if(s.alive && s.polity===a.polity && near<=(lvl(tile)?24:9))a.supply+=drawFood(s,Math.max(0,n*2.5-a.supply));
+  const t=S.setts[a.goal];
+  if(t.alive && t.polity!==a.polity && Math.hypot(t.x-a.x,t.y-a.y)<3)a.supply+=drawFood(t,n*.45);
+  const foraged=Math.min(n*.55,S.fert[tile]*2),need=n*.65;
+  const ration=clamp((a.supply+foraged)/Math.max(1,need),0,1);
+  a.supply=Math.max(0,a.supply-Math.max(0,need-foraged));a.morale=clamp(a.morale+(ration-.76)*.19,.03,1);
+  if(ration<.55){
+    a.soldiers=a.soldiers.filter(uid=>{const i=p.slot(uid);if(i<0)return false;
+      if(R()<.018*(1-ration)){die(i,Dc.FEVER,t.id);return false;}
+      if(R()<.045*(1-ration)){p.army[i]=0;addEv(uid,Ev.DESERTED,a.home);return false;}
+      return true;
+    });
+  }
+  return ration;
+}
+function march(a:Army,ration:number){
+  const pol=S.pols[a.polity],home=S.setts[a.home];
+  let distance=(pol.techs.has('combustion')?20:pol.techs.has('railways')?15:pol.techs.has('herding') && (home.st.res&R_HORSE)?8:5)*(.55+.45*ration);
+  while(a.step+1<a.path.length){
+    const tile=a.path[a.step+1],cost=Math.max(.28,B_MOVE[S.biome[tile]]/(1+lvl(tile)*.6));
+    if(distance<cost && distance<1)break;
+    distance-=cost;a.step++;a.x=tile%W;a.y=Math.floor(tile/W);
+    if(distance<=0)break;
+  }
+}
+export function armyYear(){
+  const p=S.ppl;
+  for(const a of S.armies){
+    if(a.status==='disbanded')continue;
+    a.soldiers=a.soldiers.filter(uid=>{const i=p.slot(uid);return i>=0 && p.army[i]===a.id;});
+    if(!a.soldiers.length){disband(a);continue;}
+    if(!a.soldiers.includes(a.commander))a.commander=a.soldiers[0];
+    if(a.status!=='returning' && (!S.rels.get(a.war)?.war || !S.setts[a.goal].alive || S.setts[a.goal].polity===a.polity))returnHome(a);
+    if(!a.soldiers.length)continue;
+    const ration=feed(a);a.strength=a.soldiers.length*(.5+a.morale)*(1+a.equipment*.3)*(.65+.35*ration);
+    if(a.status==='mustering'){a.status='marching';continue;}
+    if(a.status==='fighting'){
+      const t=S.setts[a.goal];
+      for(const uid of a.soldiers)addEv(uid,Ev.BATTLE,t.id);
+      a.veterans=true;sHist(t,`An army led by ${pLink(a.commander)} fought here.`);returnHome(a);continue;
+    }
+    march(a,ration);
+    if(a.step===a.path.length-1){if(a.status==='returning')disband(a);else a.status='fighting';}
+  }
+  S.armies=S.armies.filter(a=>a.status!=='disbanded');
+}

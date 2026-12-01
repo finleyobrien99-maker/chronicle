@@ -48,6 +48,7 @@ export function newFamily(c: number) { S.families.push(word(S.cults[c].lang, R()
 
 export function spawn(s: Settlement, age: number, sex: number, family: number, father = 0, mother = 0) {
   const p = P(), i = p.alloc(), uid = p.nextUid++;
+  p.army[i]=0;
   p.immunity[i]=0;
   const caregiver=p.slot(mother || father);
   p.belief[i]=caregiver>=0 ? p.belief[caregiver] : 0;
@@ -75,6 +76,7 @@ export function birth(mother: number, father: number) {
 
 export function die(slot: number, cause: number, place = -1) {
   const p = P(), d = S.dead, uid = p.uid[slot];
+  if(p.army[slot]){const unit=S.armies.find(a=>a.id===p.army[slot]);if(unit)unit.soldiers=unit.soldiers.filter(member=>member!==uid);p.army[slot]=0;}
   addEv(uid, Ev.DIED, cause, place >= 0 ? place : p.sett[slot]);
   // friends mourn, patrons lose a client, rivals are left with nothing to hate
   const fs = p.slot(p.friend[slot]); if (fs >= 0 && p.friend[fs] === uid) { addEv(p.uid[fs], Ev.MOURNED, uid); p.friend[fs] = 0; p.health[fs] = Math.max(.2, p.health[fs] - .05); }
@@ -164,6 +166,9 @@ function evText(t: number, a: number, b: number, sex: number): string {
     case Ev.FOUNDED: return `Led settlers to found ${sLink(a)}.`;
     case Ev.RULER: return `Became ${b ? 'ruler' : 'leader'} of ${polLink(a)}.`;
     case Ev.INVENTED: return `Discovered ${TECHS[a].n.toLowerCase()}.`;
+    case Ev.LEVIED: return `Left ${sLink(a)} to march towards ${sLink(b)}.`;
+    case Ev.RETURNED: return `Returned from service to ${sLink(a)}.`;
+    case Ev.DESERTED: return `Left the hungry army and returned to ${sLink(a)}.`;
     case Ev.BATTLE: return `Fought at ${sLink(a)}.`;
     case Ev.WOUNDED: return `Was wounded in battle.`;
     case Ev.DIED: return `Died ${DEATH_CAUSES[a]}${b >= 0 && S.setts[b] ? ` in ${sLink(b)}` : ''}.`;

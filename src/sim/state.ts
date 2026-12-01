@@ -7,6 +7,7 @@ export class People {
   cap = 0; hi = 0; count = 0; nextUid = 1;
   free: number[] = [];
   uidSlot = new Map<number, number>();
+  army!:Int32Array;
   immunity!:Int32Array;
   belief!: Uint32Array;
   mentor!: Int32Array;
@@ -29,6 +30,7 @@ export class People {
     this.skill = f(Float32Array, this.skill); this.wealth = f(Float32Array, this.wealth); this.health = f(Float32Array, this.health); this.hunger = f(Uint8Array, this.hunger);
     this.culture = f(Int16Array, this.culture); this.name = f(Int32Array, this.name); this.family = f(Int32Array, this.family); this.traits = f(Uint16Array, this.traits);
     this.flags = f(Uint8Array, this.flags); this.jobYears = f(Uint8Array, this.jobYears); this.alive = f(Uint8Array, this.alive); this.income = f(Float32Array, this.income); this.lastEv = f(Int32Array, this.lastEv); this.spouseSl = f(Int32Array, this.spouseSl);
+    this.army=f(Int32Array,this.army);
     this.immunity=f(Int32Array,this.immunity);
     this.belief = f(Uint32Array,this.belief);
     this.mentor = f(Int32Array,this.mentor); this.trust = f(Uint8Array,this.trust);
@@ -94,6 +96,7 @@ export interface Traveller { path: number[]; kind: 'caravan' | 'settlers' | 'arm
 export interface LogEntry { y: number; p: number; t: string; imp: number }
 
 export const S = {
+  armies:[] as import('./war').Army[], nextArmy:1,
   history: [] as import('../shared/history').HistoricalFrame[],
   seed: 1, year: 0, player: -1,
   // terrain (filled from the Earth map)

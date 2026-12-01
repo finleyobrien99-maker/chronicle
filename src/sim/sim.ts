@@ -9,6 +9,7 @@ import { economy, initMarket, jobOpen } from './economy';
 import { newPolity, newCulture, setRuler, polityYear, computeContacts, diplomacy, cTok, cTokCap, succeed, civName, updateGov } from './polity';
 import { newRoutes, tradeYear } from './trade';
 
+import { armyYear } from './war';
 import { recordHistory } from './history';
 import { communityYear } from './community';
 import { institutionsYear, closedTo } from './institutions';
@@ -146,6 +147,7 @@ function peopleYear() {
     // death
     let m = mortality(age, med[pol.id]); if (p.hunger[i]) m += .025 * p.hunger[i] + (age < 5 ? .04 : 0); m *= 1 + (1 - p.health[i]) * 1.5;
     if (R() < m) { die(i, deathCause(age, p.hunger[i] > 0, s.camp)); continue; }
+    if(p.army[i]) { p.income[i]=0;continue; }
     // hunger and health
     if (s.foodRatio < .98) { const poor = p.wealth[i] < s.avgInc * 2; if (R() < (1 - s.foodRatio) * (poor ? 1.7 : .5)) p.hunger[i] = Math.min(9, p.hunger[i] + 1); else p.hunger[i] = 0; } else p.hunger[i] = 0;
     if (p.hunger[i]) p.lastHunger[i] = Y;
@@ -168,7 +170,7 @@ function peopleYear() {
     if (age >= 16 && (p.sex[i] === 1 ? true : spS < 0) && (spS >= 0 || age >= 22)) s.households++;
     // marriage and children
     if (age >= 16 && age <= 45 && spS < 0) { let l = singles.get(s.id); if (!l) singles.set(s.id, l = [[], []]); l[p.sex[i]].push(i); }
-    if (p.sex[i] === 0 && age >= 16 && age <= 44 && spS >= 0 && p.sett[spS] === s.id) {
+    if (p.sex[i] === 0 && age >= 16 && age <= 44 && spS >= 0 && !p.army[spS] && p.sett[spS] === s.id) {
       const pol2 = pol; const modern = pol2.techs.has('computers') ? .3 : pol2.techs.has('electricity') ? .45 : pol2.techs.has('industry') ? .7 : 1;
       const f = .3 * capF * s.foodRatio * s.foodRatio * (age < 35 ? 1 : age < 40 ? .6 : .25) * modern * (pol2.faith > Y ? 1.1 : 1) * (s.camp ? (s.pop < 15 ? .72 : s.pop < 45 ? .6 : .48) : 1);
       if (R() < f) births.push([i, spS]);
@@ -242,7 +244,7 @@ export function tick(visual: boolean) {
   for (const s of S.setts) if (s.alive) { economy(s, S.pols[s.polity]); communityYear(s); bondsYear(s); institutionsYear(s, S.pols[s.polity]); }
   tradeYear(visual);
   for (const pol of S.pols) if (pol.alive) polityYear(pol);
-  diplomacy();
+  diplomacy(); armyYear();
   // towns grow, split, move and die
   const n = S.setts.length;
   for (let k = 0; k < n; k++) {

@@ -1,5 +1,6 @@
 // Peoples and states: rulers are real people, succession follows real family lines,
 // knowledge is discovered by real people, and wars kill real soldiers.
+import { muster } from './war';
 import { TECHS, ERAS, ERASTEP, Gd, Jb, Ev, Dc, R_HORSE, Bd, W } from '../shared/data';
 import { S, F_NOTABLE, F_INVENTOR, F_GENERAL, F_VETERAN, key, log, sHist, sTok, type Polity, type Settlement, type Rel, type Culture } from './state';
 import { hash, R, ri, pick, clamp } from './rng';
@@ -209,12 +210,12 @@ export function computeContacts() {
   }
   for (const [k, r] of S.rels) r.border = border.get(k) || 0;
 }
-export function declare(r: Rel, a: Polity, b: Polity) {
-  const att = traitAggr(a.ruler) >= traitAggr(b.ruler) ? a : b, def = att === a ? b : a;
+export function startWar(att:Polity,def:Polity,reason='border pressure') { const rel=getRel(att.id,def.id);if(!rel.war)declare(rel,att,def,att);void reason; }
+export function declare(r: Rel, a: Polity, b: Polity, instigator?:Polity) {
+  const att = instigator ?? (traitAggr(a.ruler) >= traitAggr(b.ruler) ? a : b), def = att === a ? b : a;
   r.warsFought++; r.war = true; r.weary = 0; r.since = S.year; r.att = att.id; a.wars.add(b.id); b.wars.add(a.id);
-  // the best soldier becomes general
-  let g = -1, gs = -1; const P = S.ppl; for (const s of att.list) for (const i of s.res) if (P.alive[i] && P.job[i] === Jb.SOLDIER && P.skill[i] + R() * .3 > gs) { gs = P.skill[i]; g = i; }
-  if (g >= 0) { makeNotable(g, F_GENERAL); titles.set(P.uid[g], 'General'); r.gen = P.uid[g]; }
+  const force=muster(att,def);muster(def,att);
+  r.gen=force?.commander??0;const g=S.ppl.slot(r.gen);
   const me = att.id === S.player || def.id === S.player;
   log(att, `${rulerRef(att) ? rulerRef(att) + ' of ' : ''}${cTok(att)} declared war on ${cTok(def)}${g >= 0 ? `. ${pLinkSlot(g)} leads the army` : ''}.`, me ? 2 : (att.gov === 'empire' || def.gov === 'empire' ? 1 : 0));
 }
@@ -226,7 +227,7 @@ export function diplomacy() {
     r.r += -r.border * .12 + r.trade * .35 - ag * .35 + (R() - .5) * 3 - (A.culture !== B.culture ? .15 : 0); r.r = clamp(r.r * .993, -100, 100);
     if (!r.war) { if (S.year>=r.truce && r.r < -40 && R() < .025 * (1 + Math.max(0, ag)) && A.era >= 1 && B.era >= 1) declare(r, A, B); }
     else {
-      r.weary++; if (R() < .55) { const at = R() < .65 ? S.pols[r.att] : (r.att === A.id ? B : A); battle(r, at, at === A ? B : A); }
+      r.weary++; if(r.weary%6===0){muster(A,B);muster(B,A);}
       if (r.war && (R() < r.weary / 220 || !A.list.length || !B.list.length)) { r.war = false; A.wars.delete(B.id); B.wars.delete(A.id); r.truce=S.year+Math.min(35,5+r.weary); r.r = -Math.min(32,5+r.warsFought*2); log(A, `${cTokCap(A)} and ${cTok(B)} made peace after ${S.year - r.since} years of war.`, A.id === S.player || B.id === S.player ? 1 : 0); }
     }
   }
