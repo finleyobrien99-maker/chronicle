@@ -1,2 +1,78 @@
-# chronicle
-god game
+# Chronicle
+
+**A god sim on the real Earth where every person lives a life.**
+
+Play it: **https://finleyobrien99-maker.github.io/chronicle/**
+
+It's 10,000 BCE. Small bands of hunter-gatherers are scattered across the real planet. You watch over one of them.
+Everyone, yours included, lives on their own: they're born, grow up, learn a trade, marry, have children, move
+away, go hungry, get rich, fight in wars, and die. Their towns are built by their economy, their rulers come from
+real family lines, and their discoveries are made by actual people. You get 5 god actions a day to nudge them.
+
+## What's simulated
+
+- **Every person is an individual.** Each has parents, a spouse, children, a job, a skill level that grows with
+  experience, savings, health, personality traits and a life story. Click anyone to read it.
+- **A real economy.** Each settlement has a market with stocks and prices for 22 goods (grain, fish, timber, clay,
+  pottery, cloth, tools, copper, tin, bronze, iron, weapons, gold, coal, steel, machinery…). Workers produce, crafters
+  turn inputs into goods, households consume, prices follow supply and demand, and people drift towards the jobs
+  that pay best. Merchants carry goods along roads from where they're cheap to where they're dear.
+- **Towns grow from the work people do.** Farmers need fields, potters need kilns, smiths need forges, soldiers
+  need barracks, families need homes. Buildings appear because of who lives and works there, and roads get worn
+  in by footsteps and trade.
+- **Real Earth.** Coastlines, mountains, deserts, forests, rivers and lakes come from NASA and Natural Earth data.
+  Ore deposits include real historic ones (Cornish tin, Cypriot copper, Ruhr coal, Witwatersrand gold…).
+- **History from the bottom up.** Farming starts where land and rivers allow it. Knowledge spreads between
+  neighbours. Rulers are real people whose children inherit; dynasties end; revolutions happen. Wars kill real
+  soldiers. Plagues spread along trade roads. Peoples split, merge, rise and vanish.
+
+## God actions
+
+Bountiful harvest · Touch a soul (make someone a prodigy) · Send a prophet · Exodus · Divine fury · Pestilence ·
+Earthquake · Rain of gold. Five a day. In single player there's a "Next day" button; multiplayer will refill them
+once a real day.
+
+## Running it locally
+
+```bash
+npm install
+npm run dev        # play at http://localhost:5173
+npm run simtest -- 3000 250   # run 3,000 years headless and print stats (for balancing)
+```
+
+Every push to `main` builds and publishes to GitHub Pages automatically (see `.github/workflows/deploy.yml`).
+
+## Rebuilding the Earth map
+
+Only needed if you change `tools/build_earth.py`. Put these in `tools/earthsrc/` (ignored by git), then run
+`python3 tools/build_earth.py --preview` (needs Pillow and numpy):
+- `earth-topology.png` and `earth-blue-marble.jpg` from the `three-globe` npm package (`example/img/`)
+- `ne_50m_land.geojson`, `ne_50m_lakes.geojson`, `ne_50m_rivers_lake_centerlines.geojson` from
+  github.com/nvkelso/natural-earth-vector (`geojson/`)
+
+## How it's built
+
+- `src/sim/` runs in a Web Worker so the map stays smooth. All state lives in `state.ts`; people are stored as
+  typed arrays (structure-of-arrays) so 150k+ individuals stay fast.
+  - `sim.ts` the yearly tick: births, deaths, marriage, jobs, migration, towns splitting and moving
+  - `economy.ts` markets, production, consumption, prices, wages, what gets built
+  - `polity.ts` peoples, rulers and succession, research, diplomacy, war
+  - `people.ts` names, families, life events, life stories
+  - `trade.ts`, `tiles.ts`, `god.ts`, `query.ts`, `worker.ts`
+- `src/render/map.ts` draws the world with Canvas 2D: terrain, territories, buildings, roads, rivers, walking people.
+- `src/ui/` the sidebar panels. `src/shared/data.ts` holds every table (biomes, goods, jobs, buildings, techs).
+- `tools/build_earth.py` turns the source data into `public/earth/earth.png` (one pixel per map tile).
+
+## Roadmap
+
+- [ ] Multiplayer: a server runs the world 24/7 in rounds; each player watches over one people with 5 actions a day
+- [ ] Save and load
+- [ ] Religion and culture: beliefs, schisms, languages drifting apart
+- [ ] Animals, seasons, climate shifts, disease that jumps between people and livestock
+- [ ] Ships, sea trade and overseas colonies
+- [ ] Bigger map detail when zoomed right in
+
+## Credits
+
+Map data: NASA Blue Marble and topography (public domain, via the three-globe package), Natural Earth 1:50m land,
+lakes and rivers (public domain). Fonts: Alegreya SC and Inter (Google Fonts).

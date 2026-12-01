@@ -1,0 +1,19 @@
+{
+  "name": "chronicle",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "A god sim on real Earth where every person lives a life.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "simtest": "tsx tools/simtest.ts"
+  },
+  "devDependencies": {
+    "pngjs": "^7.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "vite": "^5.4.0"
+  }
+}

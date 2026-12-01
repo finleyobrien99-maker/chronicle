@@ -1,0 +1,15 @@
+# Notes for coding agents (Claude, Codex, Antigravity…)
+
+Chronicle is a browser god sim: TypeScript + Vite, no framework. The simulation runs in a Web Worker
+(`src/sim/worker.ts`); the main thread only renders and shows panels. Read `README.md` for the file map.
+
+Rules of thumb:
+- Keep the simulation deterministic from `S.seed`: use `R()` from `src/sim/rng.ts`, never `Math.random()` in `src/sim`.
+- All sim state goes in `S` (`src/sim/state.ts`). People live in the typed arrays of `S.ppl`; slots are reused after
+  death, so refer to people by `uid` across years and only cache slots within a single tick.
+- Static tables (biomes, goods, jobs, buildings, techs, god actions) live in `src/shared/data.ts`.
+- Text sent to the UI uses link tokens: `[[p:uid:Name]]` (person), `[[s:id:Name]]` (settlement), `[[c:id:Name]]` (people).
+- Performance matters: the yearly tick must stay under ~60 ms at 150k people. Run `npm run simtest -- 2000 250` before
+  and after changes to sim code and compare the ms/250y figures and the era timeline (Bronze Age should arrive
+  roughly 6,000–4,000 BCE).
+- `npm run build` must pass (it type-checks). Pushing to `main` deploys to GitHub Pages.

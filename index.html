@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chronicle</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2214%22 fill=%22%230d2833%22/%3E%3Cpath d=%22M9 18c3-6 8-8 14-6-2 5-6 9-14 6z%22 fill=%22%2379a85a%22/%3E%3Ccircle cx=%2222%22 cy=%2210%22 r=%222.5%22 fill=%22%23e8553f%22/%3E%3C/svg%3E">
+<meta name="description" content="A god sim on real Earth where every person lives a life.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+</head><body>
+<header class="top">
+  <h1 class="brand">Chronicle<small>a god sim on real Earth</small></h1>
+  <div class="clock"><span id="yr">10,000 BCE</span><span id="wstat">Loading the Earth…</span></div>
+  <div class="speed" id="speed" role="group" aria-label="Speed">
+    <button data-sp="0" title="Pause (space)">Pause</button><button data-sp="1" title="2 years a second">1×</button><button data-sp="2" title="10 years a second">5×</button><button data-sp="3" title="40 years a second">20×</button><button data-sp="4" title="As fast as it goes">Max</button>
+  </div>
+  <button id="newWorld">New world</button>
+</header>
+<main class="app">
+  <section class="map">
+    <canvas id="cv" aria-label="World map"></canvas>
+    <div id="toast"></div><div id="hover"></div>
+    <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="home">My people</button></div>
+    <div id="aim" hidden><span id="aimTxt"></span><button id="aimX">Cancel</button></div>
+    <div class="overlay" id="intro" hidden></div>
+  </section>
+  <aside class="side">
+    <nav class="tabs" id="tabs"><button data-tab="you" class="on">Your people</button><button data-tab="inspect">Place</button><button data-tab="person">Person</button><button data-tab="chron">Chronicle</button><button data-tab="notables">Notables</button></nav>
+    <div id="pane"><div class="empty"><h2>Loading the Earth…</h2><p>Coastlines, mountains, rivers and ore deposits from NASA and Natural Earth data.</p></div></div>
+  </aside>
+</main>
+<script type="module" src="/src/main.ts"></script>
+</body></html>
