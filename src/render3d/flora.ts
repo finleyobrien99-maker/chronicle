@@ -22,6 +22,7 @@ const TINT: number[][] = [[.8, 1.15], [.8, 1.2], [.85, 1.15], [.85, 1.2], [.8, 1
 
 export class Flora {
   meshes: InstancedMesh[] = [];
+  density = 1;
   private key = '';
   private m = new Matrix4();
   private c = new Color();
@@ -39,7 +40,7 @@ export class Flora {
   update(cx: number, cy: number, distance: number, version: number) {
     if (distance > .1) { this.hide(); return; }
     const R = Math.round(Math.max(12, Math.min(38, distance / .0031 * 1.7)));
-    const key = [Math.round(cx / 3), Math.round(cy / 3), R, version].join('/');
+    const key = [Math.round(cx / 3), Math.round(cy / 3), R, version, this.density].join('/');
     if (key === this.key) return;
     this.key = key;
     for (const m of this.meshes) m.count = 0;
@@ -56,7 +57,7 @@ export class Flora {
         const thin = near ? Math.max(.1, .55 - near * .1) : 1;
         const river = earth.river[t] ? .55 : 1;
         for (const [kind, per] of mix) {
-          const n = Math.floor(per * thin * river + hash01(t, kind * 7 + 1));
+          const n = Math.floor(per * thin * river * this.density + hash01(t, kind * 7 + 1));
           const mesh = this.meshes[kind];
           for (let i = 0; i < n && mesh.count < CAP[kind]; i++) {
             const px = tx + .06 + .88 * hash01(t, kind * 97 + i * 2), py = ty + .06 + .88 * hash01(t + 1, kind * 97 + i * 2 + 1);

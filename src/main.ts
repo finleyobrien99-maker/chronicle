@@ -1,8 +1,8 @@
 import './ui/style.css';
-import { W, H, N, ACTS, BIOME_NAME, BLD_NAME, RES_NAMES, JOBS } from './shared/data';
+import { W, H, N, ACTS, BIOME_NAME, BLD_NAME, RES_NAMES, JOBS, Bd } from './shared/data';
 import { G, type Walker } from './state';
 import { MapView } from './render/map';
-import { paneAtlas, atlasResults, paneJournal, paneYou, paneSett, panePerson, paneChron, paneNotables, startScreen, yearStr, fmt, tok } from './ui/panes';
+import { paneAtlas, atlasResults, paneJournal, paneYou, paneSett, panePerson, paneChron, paneNotables, paneBuilding, startScreen, yearStr, fmt, tok } from './ui/panes';
 
 const $ = <T extends HTMLElement = HTMLElement>(q: string) => document.querySelector(q) as T;
 const map = new MapView($('#cv'));
@@ -11,7 +11,7 @@ let globe: import('./render3d/scene').Globe | undefined;
 let globeActive = false;
 function flatView() {
   if (aim) endAim();
-  closeHistory();$('#history').hidden=true; $('#layers').hidden=true; $('#borders').hidden=true; globeActive = false; $('#globe').hidden = true; $('#viewMode').textContent = '3D Earth';
+  closeHistory();$('#history').hidden=true; $('#layers').hidden=true; $('#borders').hidden=true; $('#gfx').hidden=true; globeActive = false; $('#globe').hidden = true; $('#viewMode').textContent = '3D Earth';
 }
 function focusPlace(x:number, y:number, zoom:number) {
   map.centreOn(x,y,zoom);
@@ -47,6 +47,8 @@ $('#history').onclick=async()=>{
 };
 $('#historicalFrame').oninput=scrub;
 $('#live').onclick=closeHistory;
+function gfxLabel() { $('#gfx').textContent = `Graphics: ${globe?.quality ?? 'high'}`; }
+$('#gfx').onclick = () => { if (!globe) return; const q = globe.quality === 'high' ? 'low' : 'high'; globe.setQuality(q, true); try { localStorage.setItem('chronicle.gfx', q); } catch {} gfxLabel(); };
 $('#borders').onclick=()=>{if(globe){globe.borders=!globe.borders;$('#borders').setAttribute('aria-pressed',String(globe.borders));}};
 $('#viewMode').onclick = async () => {
   if (globeActive) { flatView(); return; }
@@ -57,8 +59,12 @@ $('#viewMode').onclick = async () => {
       const { Globe } = await import('./render3d/scene');
       globe = new Globe($('#globe'), (tile,uid) => map.onClick(tile,uid), tile => map.onHover(tile),
         (x,y,r) => ask({kind:'walkers',x0:x-r,x1:x+r,y0:y-r,y1:y+r,max:1600,priority:[G.selP,...G.bookmarks.keys()]}));
+      let saved: string | null = null; try { saved = localStorage.getItem('chronicle.gfx'); } catch {}
+      if (saved === 'low' || saved === 'high') globe.setQuality(saved, true);
+      globe.onSlow = () => { gfxLabel(); toast('Switched to lighter graphics to keep things smooth. Use the Graphics button to change it back.'); };
+      gfxLabel();
     }
-    globeActive = true; $('#history').hidden=false; $('#layers').hidden=false; $('#borders').hidden=false; $('#globe').hidden = false; button.textContent = 'Flat map';
+    globeActive = true; $('#history').hidden=false; $('#layers').hidden=false; $('#borders').hidden=false; $('#gfx').hidden=false; $('#globe').hidden = false; button.textContent = 'Flat map';
   } catch { toast('3D Earth requires WebGL 2. You can keep playing on the flat map.'); }
   finally { button.disabled = false; }
 };
@@ -127,17 +133,19 @@ async function refresh(force = false) {
   else if (tab === 'inspect') { if (G.selS >= 0) paneData = await ask({ kind: 'sett', id: G.selS }); html = paneSett(G.selS >= 0 ? paneData : null); }
   else if (tab === 'journal') html = paneJournal();
   else if (tab === 'person') { const d = G.selP ? await ask({ kind: 'person', id: G.selP }) : null; html = d ? panePerson(d) : `<button class="back" data-view="journal">← Bookmarked lives</button><h2>Lost to history</h2><p>This person's records have faded.</p>${G.bookmarks.has(G.selP) ? `<button data-bookmark="${G.selP}">Remove bookmark</button>` : ''}`; }
+  else if (tab === 'building') html = paneBuilding(G.selB >= 0 ? await ask({ kind: 'building', tile: G.selB }) : null);
   else if (tab === 'chron') { if (!chronDirty && !force) return; html = paneChron(filter); chronDirty = false; }
   else if (tab === 'notables') { const id = notablesFor >= 0 ? notablesFor : G.player; const [pol, list] = await Promise.all([ask({ kind: 'polity', id }), ask({ kind: 'notables', id })]); notablesData = list; html = paneNotables(pol, notablesData); }
   if (request === revision && html !== lastHTML) { P.innerHTML = html; lastHTML = html; }
 }
-function setTab(t: string) { tab = t; lastHTML = ''; const active = t === 'inspect' ? 'atlas' : t === 'person' ? 'journal' : t; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', (b as HTMLElement).dataset.tab === active)); $('#pane').scrollTop = 0; chronDirty = true; refresh(true); }
+function setTab(t: string) { tab = t; lastHTML = ''; if (t !== 'building' && !aim) globe?.targetTile(-1); const active = t === 'inspect' || t === 'building' ? 'atlas' : t === 'person' ? 'journal' : t; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', (b as HTMLElement).dataset.tab === active)); $('#pane').scrollTop = 0; chronDirty = true; refresh(true); }
 $('#pane').addEventListener('input', e => {
   const input = e.target as HTMLInputElement;
   if (input.id === 'atlasSearch') { atlasQuery = input.value; atlasPage = 0; refreshAtlas(); }
 });
 $('#tabs').onclick = e => { const b = (e.target as HTMLElement).closest('[data-tab]') as HTMLElement | null; if (b) setTab(b.dataset.tab!); };
 function openPerson(uid: number) { G.selP = uid; setTab('person'); }
+function openBuilding(tile: number) { G.selB = tile; setTab('building'); if (globeActive) globe?.targetTile(tile); }
 function openSett(id: number, fly = true) { G.selS = id; const s = G.setts.get(id); if (s && fly) focusPlace(s.x, s.y, Math.max(map.cam.z, 7)); setTab('inspect'); }
 function linkClick(e: Event) {
   const el = (e.target as HTMLElement).closest('[data-p],[data-s],[data-c],[data-pc]') as HTMLElement | null; if (!el) return false;
@@ -195,6 +203,9 @@ map.onClick = (tile, uid) => {
       $('#aimTxt').textContent=aim.n+' · '+BIOME_NAME[G.earth.biome[tile]];
     } else doAct(aim.id, tile, uid); return; }
   if (uid) { openPerson(uid); return; }
+  // zoomed in on a building: open it (the town centre stands for the whole town)
+  const bt = G.bT[tile], near = globeActive ? (globe?.camera.distance ?? 9) < .14 : map.cam.z >= 6;
+  if (bt && near && bt !== Bd.CENTRE) { openBuilding(tile); return; }
   const o = G.own[tile]; let best = -1, bd = (18 / map.cam.z) ** 2; const x = tile % W, y = (tile / W) | 0;
   for (const s of G.setts.values()) { const d = (s.x - x) ** 2 + (s.y - y) ** 2; if (d < bd || (o >= 0 && s.p === o && d < 260 && d < bd * 4)) { bd = d; best = s.id; } }
   if (best >= 0) openSett(best, false);

@@ -18,6 +18,7 @@ export const uniforms = {
   uLUo: { value: [-9999, -9999] as number[] },
   uTime: { value: 0 },
   uRim: { value: 1 },
+  uLow: { value: 0 },
   uSky: { value: new Color(0x7fa6c9) },
   uHaze: { value: new Color(0x9ec3e6) },
 };
@@ -26,7 +27,7 @@ const luData = new Uint8Array(LU * LU * 4);
 const material = new MeshStandardMaterial({ roughness: .92, metalness: 0 });
 
 const GLSL_COMMON = /* glsl */ `
-uniform sampler2D uColor, uInfo, uRiver, uLU; uniform vec2 uLUo; uniform float uTime, uRim; uniform vec3 uSky, uHaze;
+uniform sampler2D uColor, uInfo, uRiver, uLU; uniform vec2 uLUo; uniform float uTime, uRim, uLow; uniform vec3 uSky, uHaze;
 varying vec3 vWorld; varying vec2 vTile; varying float vSlope;
 float gWater = 0.0, gRough = 0.92, gWave = 0.0;
 float h13(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
@@ -44,7 +45,7 @@ const GLSL_SURFACE = /* glsl */ `
   vec3 P = vWorld / ${TILE.toFixed(8)};
   float pix = length(fwidth(P));
   vec2 inv = vec2(1.0 / ${W}.0, 1.0 / ${H}.0);
-  float n1 = fbm(P * 1.7, pix * 1.7, 3), n2 = fbm(P * 8.0, pix * 8.0, 2);
+  float n1 = fbm(P * 1.7, pix * 1.7, uLow > 0.5 ? 2 : 3), n2 = uLow > 0.5 ? vn(P * 8.0) : fbm(P * 8.0, pix * 8.0, 2);
   vec2 warp = (vec2(vn(P * 0.8), vn(P * 0.8 + 19.7)) - 0.5) * 0.9 + (vec2(vn(P * 0.13 + 5.3), vn(P * 0.13 + 41.1)) - 0.5) * 3.2;
   vec2 t = vTile + warp;
   vec4 info = texture2D(uInfo, t * inv);
@@ -91,7 +92,7 @@ const GLSL_SURFACE = /* glsl */ `
       lc = mix(vec3(0.36, 0.27, 0.17), lc, smoothstep(0.012, 0.03, abs(edge - 0.05)));
       lm = 1.0;
     } else if (type > 0.5 && type != ${Bd.WALL}.0) {
-      vec3 g = era < 3.5 ? vec3(0.25, 0.19, 0.13) : era < 6.5 ? vec3(0.33, 0.3, 0.27) : vec3(0.27, 0.27, 0.28);
+      vec3 g = era < 3.5 ? vec3(0.25, 0.19, 0.13) : era < 6.5 ? vec3(0.25, 0.23, 0.2) : vec3(0.19, 0.19, 0.2);
       float m = 0.12 + 0.06 * hs;
       vec2 lo = vec2(built(texture2D(uLU, (cell + vec2(-1, 0) + 0.5) / ${LU}.0)) ? -0.2 : m, built(texture2D(uLU, (cell + vec2(0, -1) + 0.5) / ${LU}.0)) ? -0.2 : m);
       vec2 hi = vec2(built(texture2D(uLU, (cell + vec2(1, 0) + 0.5) / ${LU}.0)) ? 1.2 : 1.0 - m, built(texture2D(uLU, (cell + vec2(0, 1) + 0.5) / ${LU}.0)) ? 1.2 : 1.0 - m);
@@ -149,7 +150,7 @@ function makeMaterial() {
       .replace('#include <map_fragment>', GLSL_SURFACE)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = gRough;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-  if (gWater * gWave > 0.01) {
+  if (gWater * gWave > 0.01 && uLow < 0.5) {
     vec3 q = P * 5.0 + vec3(uTime * 0.12, uTime * 0.05, uTime * 0.09);
     vec3 gr = vec3(vn(q + vec3(.15,0,0)) - vn(q - vec3(.15,0,0)), vn(q + vec3(0,.15,0)) - vn(q - vec3(0,.15,0)), vn(q + vec3(0,0,.15)) - vn(q - vec3(0,0,.15)));
     vec3 up = normalize(vWorld); gr -= up * dot(gr, up);

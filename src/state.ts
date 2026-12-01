@@ -12,7 +12,7 @@ export const G = {
   own: new Int16Array(N).fill(-1), bT: new Uint8Array(N), bE: new Uint8Array(N), lvl: new Uint8Array(N), bVer: 0,
   droughts: [] as {x:number;y:number;r:number;end:number}[],
   setts: new Map<number, SettView>(), settSorted: [] as SettView[], pols: [] as PolView[], polCol: [] as [number, number, number][],
-  player: 0, year: -10000, people: 0, born: 0, died: 0, selS: -1, selP: 0, trav: [] as Trav[], logs: [] as LogEntry[],
+  player: 0, year: -10000, people: 0, born: 0, died: 0, selS: -1, selP: 0, selB: -1, trav: [] as Trav[], logs: [] as LogEntry[],
   bookmarks: new Map<number, string>(),
   gods: { left: 5, day: 0 }, me: null as any, yps: 25, started: false,
 };

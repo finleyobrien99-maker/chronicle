@@ -5,7 +5,7 @@ import { tick, startWorld } from './sim';
 import { takeDirty, lvl } from './tiles';
 import { civName } from './polity';
 import { godAct } from './god';
-import { settInfo, polityInfo, notablePeople, person, walkers, playerView } from './query';
+import { settInfo, polityInfo, notablePeople, person, walkers, buildingInfo, playerView } from './query';
 
 import { restore, worldSlot } from './checkpoint';
 
@@ -61,7 +61,7 @@ self.onmessage = (e: MessageEvent) => {
     case 'q': {
       let data: any = null;
       if (m.kind === 'history') data=S.history.length; else if(m.kind==='past')data=S.history[m.id]; else if (m.kind === 'sett') data = settInfo(m.id); else if (m.kind === 'polity') data = polityInfo(m.id); else if (m.kind === 'notables') data = notablePeople(m.id);
-      else if (m.kind === 'person') data = person(m.id); else if (m.kind === 'walkers') data = walkers(m.x0, m.y0, m.x1, m.y1, m.max, m.priority);
+      else if (m.kind === 'person') data = person(m.id); else if (m.kind === 'walkers') data = walkers(m.x0, m.y0, m.x1, m.y1, m.max, m.priority); else if (m.kind === 'building') data = buildingInfo(m.tile);
       post({ type: 'reply', qid: m.qid, data }); break;
     }
   }

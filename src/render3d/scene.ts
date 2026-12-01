@@ -42,6 +42,7 @@ class Batches {
   end() {
     for (const b of this.map.values()) {
       b.mesh.count = b.n;
+      b.mesh.boundingSphere = null; // recomputed on the next click test
       b.mesh.instanceMatrix.needsUpdate = true;
       if (b.mesh.instanceColor) b.mesh.instanceColor.needsUpdate = true;
     }
@@ -76,6 +77,20 @@ export class Globe {
   private labelPool: HTMLDivElement[] = [];
   borders = false;
   layer = 'places';
+  quality: 'high' | 'low' = 'high';
+  private qualityLocked = false;
+  onSlow?: () => void;
+  private frameTimes: number[] = [];
+  // lighter graphics: no shadows, fewer trees, simpler ground, fewer pixels
+  setQuality(q: 'high' | 'low', lock = false) {
+    this.quality = q; if (lock) this.qualityLocked = true;
+    const high = q === 'high';
+    this.sun.castShadow = high;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, high ? 1.5 : 1));
+    this.flora.density = high ? 1 : .45;
+    uniforms.uLow.value = high ? 0 : 1;
+    this.builtKey = '';
+  }
   private historicTiles = new Map<number, number>();
   private historicOwners?: Int16Array;
   setHistory(frame?: import('../shared/history').HistoricalFrame) {
@@ -89,7 +104,7 @@ export class Globe {
     this.refreshed = -Infinity; this.builtKey = '';
   }
   history?: import('../shared/history').HistoricalFrame;
-  private target = new Mesh(new RingGeometry(0.0025, 0.0035, 36), new MeshBasicMaterial({ color: 0xffdf82, side: DoubleSide, depthTest: false, toneMapped: false }));
+  private target = new Mesh(new RingGeometry(0.0017, 0.00205, 40), new MeshBasicMaterial({ color: 0xffdf82, side: DoubleSide, depthTest: false, toneMapped: false, transparent: true, opacity: .85 }));
   targetTile(tile: number) {
     this.target.visible = tile >= 0;
     if (tile < 0) return;
@@ -142,7 +157,7 @@ export class Globe {
       if (e.pointerId !== pointer) return;
       pointer = -1;
       if (!this.history && travel < 5) {
-        const tile = this.pick(e);
+        const tile = this.pick(e, true);
         if (tile >= 0) click(tile, this.people.pick(this.renderer, this.camera.view, e, this.scene));
       }
     };
@@ -154,10 +169,12 @@ export class Globe {
     canvas.onpointerleave = () => hover(-1);
   }
   set visible(v: boolean) { this.labels.hidden = !v; }
-  private pick(e: PointerEvent) {
+  private pick(e: PointerEvent, deep = false) {
     const rect = this.canvas.getBoundingClientRect();
     this.ray.setFromCamera(new Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, 1 - ((e.clientY - rect.top) / rect.height) * 2), this.camera.view);
-    const hits = this.ray.intersectObjects(this.markers.visible ? [this.markers, ...this.terrain.group.children] : this.terrain.group.children, false);
+    const targets = this.markers.visible ? [this.markers, ...this.terrain.group.children] : [...this.terrain.group.children];
+    if (deep && this.camera.distance < .3) targets.push(...this.buildings.children.filter(m => (m as InstancedMesh).count > 0));
+    const hits = this.ray.intersectObjects(targets, false);
     if (!hits.length) return -1;
     const hit = hits[0], p = hit.point.clone().normalize();
     return hit.object === this.markers && hit.instanceId !== undefined ? this.markerTiles[hit.instanceId] : tileFromDirection(p.x, p.y, p.z);
@@ -301,6 +318,15 @@ export class Globe {
       view.aspect = w / h; view.updateProjectionMatrix();
     }
     const delta = Math.min(0.1, (now - this.last) / 1000);
+    // if it's struggling, drop to lighter graphics once (unless the player chose)
+    if (!this.qualityLocked && this.quality === 'high' && this.last) {
+      if (now - this.last < 500) this.frameTimes.push(now - this.last); // ignore pauses (hidden tab, loading)
+      if (this.frameTimes.length > 60) {
+        this.frameTimes.shift();
+        const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
+        if (avg > 45) { this.setQuality('low'); this.qualityLocked = true; this.onSlow?.(); }
+      }
+    }
     this.last = now;
     cam.update(delta);
     const dist = cam.distance;
@@ -319,6 +345,7 @@ export class Globe {
     this.traffic.visible = !this.history;
     this.traffic.update(delta, dist);
     this.markers.visible = !!this.history || dist >= 0.16;
+    this.target.scale.setScalar(Math.max(1, dist / .035));
     const [cx, cy] = this.focus();
     if (now - this.refreshed > 150) {
       this.terrain.overlay(this.borders, !this.history && this.layer === 'shocks', this.historicOwners);

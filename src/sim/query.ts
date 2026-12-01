@@ -7,7 +7,7 @@ import { lifeStory, nameOfUid, pLink, titles, epithets, personRec } from './peop
 import { cTok, civName, getRel, rulerSlot } from './polity';
 import { claimR } from './tiles';
 import { wantedBlds } from './economy';
-import { townPolitics } from './institutions';
+import { townPolitics, BLD_ONE } from './institutions';
 
 export function settInfo(id: number) {
   const s = S.setts[id]; if (!s) return null; const p = S.pols[s.polity], P = S.ppl;
@@ -57,41 +57,87 @@ export function notablePeople(polId: number) {
 export function person(uid: number) { const st = lifeStory(uid); if (!st) return null; return { ...st, ep: epithets.get(uid) ?? '' }; }
 
 /** People to draw walking about: where they live and where they work. */
+// Where everyone in a town lives and works. The rich get the houses nearest the centre.
+interface Layout { s: Settlement; res: number[]; houses: number[]; byType: Map<number, number[]>; rank: Map<number, number>; r: number }
+function layout(s: Settlement): Layout {
+  const P = S.ppl;
+  const houses = s.blds.filter(i => S.bT[i] === Bd.HOUSE).sort((a, b) => ((a % W - s.x) ** 2 + ((a / W | 0) - s.y) ** 2) - ((b % W - s.x) ** 2 + ((b / W | 0) - s.y) ** 2));
+  const byType = new Map<number, number[]>();
+  for (const i of s.blds) { const t = S.bT[i]; let l = byType.get(t); if (!l) byType.set(t, l = []); l.push(i); }
+  const res = s.res.filter(i => P.alive[i] && P.sett[i] === s.id);
+  const purse = (i: number) => { const sp = P.slot(P.spouse[i]); return P.wealth[i] + (sp >= 0 ? P.wealth[sp] : 0); };
+  const ranked = res.filter(i => S.year - P.born[i] >= 15).sort((a, b) => purse(b) - purse(a)), rank = new Map<number, number>();
+  ranked.forEach((i, k) => rank.set(P.uid[i], k / Math.max(1, ranked.length - 1)));
+  return { s, res, houses, byType, rank, r: claimR(s) };
+}
+// a household shares one key: the couple's lower uid, or a child's mother
+function householdKey(i: number) {
+  const P = S.ppl;
+  return P.slot(P.spouse[i]) >= 0 ? Math.min(P.uid[i], P.spouse[i]) : (S.year - P.born[i] < 15 ? (P.mother[i] || P.uid[i]) : P.uid[i]);
+}
+function standing(L: Layout, i: number) { const hk = householdKey(i); return L.rank.get(hk) ?? L.rank.get(S.ppl.uid[i]) ?? hash(hk, 7); }
+function homeOf(L: Layout, i: number) {
+  const hk = householdKey(i), pct = standing(L, i);
+  return L.houses.length ? L.houses[Math.min(L.houses.length - 1, Math.floor((pct * .8 + hash(hk, 1) * .2) * L.houses.length))] : L.s.tile;
+}
+function workOf(L: Layout, i: number, home: number) {
+  const P = S.ppl, s = L.s, j = P.job[i];
+  const bl = L.byType.get(JOBS[j].bld);
+  if (bl && bl.length) return bl[Math.floor(hash(P.uid[i], 2) * bl.length)];
+  if (j === Jb.FORAGER || j === Jb.HUNTER || j === Jb.WOODCUTTER || j === Jb.FISHER || j === Jb.HERDER) { const a = hash(P.uid[i], 4) * 6.283, d = L.r * (.4 + hash(P.uid[i], 5) * .6); return Math.round(s.y + Math.sin(a) * d) * W + Math.round(s.x + Math.cos(a) * d); }
+  if (j === Jb.BUILDER || j === Jb.MERCHANT || j === Jb.SOLDIER) return s.blds.length ? s.blds[Math.floor(hash(P.uid[i], 6) * s.blds.length)] : s.tile;
+  return home;
+}
 export function walkers(x0: number, y0: number, x1: number, y1: number, max: number, priority?: number[]) {
   const P = S.ppl, out: number[] = [];
   const setts = S.setts.filter(s => s.alive && s.x >= x0 - 15 && s.x <= x1 + 15 && s.y >= y0 - 15 && s.y <= y1 + 15);
   const per = Math.max(10, Math.floor(max / Math.max(1, setts.length)));
   for (const s of setts) {
-    // the rich live in the middle of town, the poor out on the edge
-    const houses = s.blds.filter(i => S.bT[i] === Bd.HOUSE).sort((a, b) => ((a % W - s.x) ** 2 + ((a / W | 0) - s.y) ** 2) - ((b % W - s.x) ** 2 + ((b / W | 0) - s.y) ** 2)), byType = new Map<number, number[]>();
-    for (const i of s.blds) { const t = S.bT[i]; let l = byType.get(t); if (!l) byType.set(t, l = []); l.push(i); }
-    const res = s.res.filter(i => P.alive[i] && P.sett[i] === s.id); const r = claimR(s);
-    const purse = (i: number) => { const sp = P.slot(P.spouse[i]); return P.wealth[i] + (sp >= 0 ? P.wealth[sp] : 0); };
-    const ranked = res.filter(i => S.year - P.born[i] >= 15).sort((a, b) => purse(b) - purse(a)), rank = new Map<number, number>();
-    ranked.forEach((i, k) => rank.set(P.uid[i], k / Math.max(1, ranked.length - 1)));
-    if(priority){
-      const important=new Set(priority);
+    const L = layout(s), res = L.res;
+    if (priority) {
+      const important = new Set(priority);
       important.add(S.pols[s.polity].ruler);
-      for(const uid of priority){
-        const slot=P.slot(uid);
-        if(slot>=0){important.add(P.mother[slot]);important.add(P.father[slot]);important.add(P.spouse[slot]);}
+      for (const uid of priority) {
+        const slot = P.slot(uid);
+        if (slot >= 0) { important.add(P.mother[slot]); important.add(P.father[slot]); important.add(P.spouse[slot]); }
       }
-      const score=(i:number)=>important.has(P.uid[i]) ? 2 : P.flags[i] ? 1 : 0;
-      res.sort((a,b)=>score(b)-score(a));
+      const score = (i: number) => important.has(P.uid[i]) ? 2 : P.flags[i] ? 1 : 0;
+      res.sort((a, b) => score(b) - score(a));
     }
-    for (let k = 0; k < Math.min(per, res.length) && out.length < max*6; k++) {
+    for (let k = 0; k < Math.min(per, res.length) && out.length < max * 6; k++) {
       const i = res[priority || res.length <= per ? k : Math.floor(hash(s.id, k, 3) * res.length)];
-      const hk = P.slot(P.spouse[i]) >= 0 ? Math.min(P.uid[i], P.spouse[i]) : (S.year - P.born[i] < 15 ? (P.mother[i] || P.uid[i]) : P.uid[i]);
-      const pct = rank.get(hk) ?? rank.get(P.uid[i]) ?? hash(hk, 7);
-      const home = houses.length ? houses[Math.min(houses.length - 1, Math.floor((pct * .8 + hash(hk, 1) * .2) * houses.length))] : s.tile;
-      const j = P.job[i]; let work = home;
-      const bl = byType.get(JOBS[j].bld);
-      if (bl && bl.length) work = bl[Math.floor(hash(P.uid[i], 2) * bl.length)];
-      else if (j === Jb.FORAGER || j === Jb.HUNTER || j === Jb.WOODCUTTER || j === Jb.FISHER || j === Jb.HERDER) { const a = hash(P.uid[i], 4) * 6.283, d = r * (.4 + hash(P.uid[i], 5) * .6); work = Math.round(s.y + Math.sin(a) * d) * W + Math.round(s.x + Math.cos(a) * d); }
-      else if (j === Jb.BUILDER || j === Jb.MERCHANT || j === Jb.SOLDIER) work = s.blds.length ? s.blds[Math.floor(hash(P.uid[i], 6) * s.blds.length)] : s.tile;
-      out.push(P.uid[i], home, work, j, S.year - P.born[i], P.sex[i]);
+      const home = homeOf(L, i);
+      out.push(P.uid[i], home, workOf(L, i, home), P.job[i], S.year - P.born[i], P.sex[i]);
     }
   }
+  return out;
+}
+// Everything known about one building: who paid for it, who lives in it, who works there.
+export function buildingInfo(tile: number) {
+  const t = S.bT[tile]; if (!t) return null;
+  const s = S.setts[S.bS[tile]], P = S.ppl, sp = S.sponsor[tile];
+  let sponsor: any = null;
+  if (sp > 0) sponsor = { kind: 'person', who: pLink(sp) };
+  else if (sp < 0) { const g = S.guilds[-sp - 1]; if (g) sponsor = { kind: 'guild', name: g.name }; }
+  const out: any = { tile, type: t, name: BLD_ONE[t], built: S.builtYear[tile], style: ERAS[S.bE[tile]] ?? '', sponsor, sett: s ? sTok(s) : null, settId: s?.id ?? -1, alive: !!s?.alive, households: [], workers: [], workersTotal: 0, residents: 0, guild: null };
+  if (t === Bd.GUILDHALL) { const g = S.guilds.find(g => g.hall === tile && g.alive); if (g) out.guild = { name: g.name, master: pLink(g.master), members: s ? s.jobN[g.job] : 0, purse: g.purse, closed: g.closed, founded: g.founded }; }
+  if (!s || !s.alive) return out;
+  const L = layout(s), homes = new Map<number, number[]>(), workers: number[] = [];
+  for (const i of L.res) {
+    const home = homeOf(L, i);
+    if (home === tile) { const hk = householdKey(i); let h = homes.get(hk); if (!h) homes.set(hk, h = []); h.push(i); }
+    if (JOBS[P.job[i]].bld !== Bd.HOUSE && workOf(L, i, home) === tile) workers.push(i);
+  }
+  for (const [, members] of homes) {
+    members.sort((a, b) => P.born[a] - P.born[b]);
+    const head = members[0], pct = standing(L, head);
+    out.households.push({ head: pLink(P.uid[head]), job: JOBS[P.job[head]].name, n: members.length, kids: members.filter(i => S.year - P.born[i] < 15).length, wealth: P.wealth[head], class: pct < .15 ? 'Well-off' : pct < .55 ? 'Comfortable' : pct < .85 ? 'Getting by' : 'Poor' });
+    out.residents += members.length;
+  }
+  out.households.sort((a: any, b: any) => b.wealth - a.wealth);
+  out.households = out.households.slice(0, 16);
+  out.workersTotal = workers.length;
+  out.workers = workers.sort((a, b) => P.skill[b] - P.skill[a]).slice(0, 20).map(i => ({ who: pLink(P.uid[i]), job: JOBS[P.job[i]].name, age: S.year - P.born[i] }));
   return out;
 }
 export function playerView() {

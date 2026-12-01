@@ -96,3 +96,8 @@ table.mkt{width:100%;border-collapse:collapse;font-size:13px}.mkt th{text-align:
 .glabel{position:absolute;left:0;top:0;white-space:nowrap;font:600 11.5px/1 system-ui,sans-serif;color:#fff7e8;padding:3px 7px;border-radius:9px;background:rgba(10,18,24,.55);backdrop-filter:blur(3px);letter-spacing:.02em;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 .glabel.big{font-size:13px;padding:4px 9px}
 .glabel.mine{background:rgba(160,82,40,.75)}
+
+.hh{display:grid;grid-template-columns:1fr auto;gap:2px 8px;background:var(--chip);border-radius:8px;padding:7px 10px;margin-bottom:6px}.hh span{grid-column:1;color:var(--mut);font-size:12.5px}.hh .cls{grid-column:2;grid-row:1/3;align-self:center;font-style:normal;font-size:11.5px;padding:2px 8px;border-radius:9px;background:rgba(255,255,255,.08)}
+.cls.well-off{color:#f2cf7a}.cls.comfortable{color:#bfe0a0}.cls.getting{color:#d9c7a8}.cls.poor{color:#e89a8a}
+.wk{display:flex;flex-direction:column;gap:4px}.wk i{color:var(--mut);font-style:normal;font-size:12.5px}
+#gfx{position:absolute;right:10px;top:138px;background:var(--panel);font-size:12.5px}

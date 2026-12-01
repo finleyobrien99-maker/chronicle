@@ -1,5 +1,5 @@
 // HTML for the sidebar panels. Everything from the simulation arrives as text with [[link]] tokens.
-import { ACTS, ERAS, ORIGINS } from '../shared/data';
+import { ACTS, ERAS, ORIGINS, Bd } from '../shared/data';
 import { G } from '../state';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -129,4 +129,19 @@ export function atlasResults(query: string, mine: boolean, page: number) {
   return { page, html: rows ? `<div class="atlas-caption"><span>${start + 1}–${Math.min(start + size, matches.length)} of ${matches.length}</span><span>Population ↓</span></div>
     <div class="plist atlas-list">${rows}</div>${last ? `<div class="filters"><button data-page="-1" ${page === 0 ? 'disabled' : ''}>Previous</button><button data-page="1" ${page === last ? 'disabled' : ''}>Next</button></div>` : ''}`
     : '<p class="note">No settlements match this search.</p>' };
+}
+
+// A single building: who paid for it, who lives there, who works there.
+const PUBLIC_BLDS = new Set<number>([Bd.TEMPLE, Bd.GRANARY, Bd.WELL, Bd.MARKET, Bd.LIBRARY, Bd.HOSPITAL, Bd.UNI, Bd.BARRACKS, Bd.DOCK, Bd.WALL, Bd.CENTRE, Bd.PALACE]);
+export function paneBuilding(b: any) {
+  if (!b) return `<div class="empty"><h2>Nothing standing here</h2><p>Whatever was here has gone. Zoom in and click another building.</p></div>`;
+  const home = b.type === Bd.HOUSE, field = b.type === Bd.FIELD || b.type === Bd.PASTURE;
+  const payer = b.sponsor ? (b.sponsor.kind === 'person' ? tok(b.sponsor.who) : esc(b.sponsor.name)) : PUBLIC_BLDS.has(b.type) ? 'the town, out of its taxes' : '';
+  const hh = b.households.map((h: any) => `<div class="hh"><b>${tok(h.head)}</b><span>${esc(h.job)} · ${h.n === 1 ? 'lives alone' : `${h.n} in the household`}${h.kids ? `, ${h.kids} ${h.kids === 1 ? 'child' : 'children'}` : ''}</span><i class="cls ${h.class.split(' ')[0].toLowerCase()}">${esc(h.class)}</i></div>`).join('');
+  return `${b.settId >= 0 ? `<button class="back" data-s="${b.settId}">← Back to the town</button>` : ''}<div class="hd"><h2>${esc(home ? 'Home' : b.name)}</h2></div>
+  <p class="sub">${b.sett ? `${b.alive ? 'In' : 'In the ruins of'} ${tok(b.sett)}` : 'Abandoned'}${b.style ? ` · ${esc(b.style.toLowerCase())} style` : ''}${b.built ? ` · built ${yearStr(b.built)}` : ''}</p>
+  <div class="kv">${payer ? `<span>Paid for by</span><b>${payer}</b>` : ''}${home ? `<span>Lives here</span><b>${b.residents ? `${b.residents} ${b.residents === 1 ? 'person' : 'people'}` : 'Nobody right now'}</b>` : ''}${b.workersTotal ? `<span>${field ? 'Worked by' : 'Works here'}</span><b>${b.workersTotal} ${b.workersTotal === 1 ? 'person' : 'people'}</b>` : ''}</div>
+  ${b.guild ? `<h3>The guild</h3><div class="kv"><span>Guild</span><b>${esc(b.guild.name)}</b><span>Master</span><b>${tok(b.guild.master)}</b><span>Members</span><b>${b.guild.members}</b><span>Purse</span><b>${money(b.guild.purse)}</b><span>Founded</span><b>${yearStr(b.guild.founded)}</b>${b.guild.closed ? '<span>Rules</span><b>Closed to outsiders</b>' : ''}</div>` : ''}
+  ${home ? (hh ? `<h3>Who lives here</h3><p class="note">Families nearer the middle of town tend to be better off.</p>${hh}` : '<p class="note">Empty for now. A family will move in when the town needs the room.</p>') : ''}
+  ${b.workers.length ? `<h3>${field ? 'Who works this land' : 'Who works here'}</h3><div class="wk">${b.workers.map((w: any) => `<span>${tok(w.who)} <i>${esc(w.job.toLowerCase())}, ${w.age}</i></span>`).join('')}</div>${b.workersTotal > b.workers.length ? `<p class="note">and ${b.workersTotal - b.workers.length} more.</p>` : ''}` : (!home && !field && b.alive ? '<p class="note">Nobody works here at the moment.</p>' : '')}`;
 }
