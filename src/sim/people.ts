@@ -1,4 +1,5 @@
 // Individual people: birth, names, families, life events, death, and life stories.
+import { warBereavement } from './aftermath';
 import { Ev, Dc, DEATH_CAUSES, JOBS, Jb, TRAITS, traitList, TECHS, BLD_NAME } from '../shared/data';
 import { S, F_NOTABLE, pTok, sTok, nameId, type Settlement, type FamousRec } from './state';
 import { R, ri, pick } from './rng';
@@ -48,7 +49,7 @@ export function newFamily(c: number) { S.families.push(word(S.cults[c].lang, R()
 
 export function spawn(s: Settlement, age: number, sex: number, family: number, father = 0, mother = 0) {
   const p = P(), i = p.alloc(), uid = p.nextUid++;
-  p.army[i]=0;
+  p.army[i]=0;p.guardian[i]=0;p.marryAfter[i]=-1000000;
   p.immunity[i]=0;
   const caregiver=p.slot(mother || father);
   p.belief[i]=caregiver>=0 ? p.belief[caregiver] : 0;
@@ -76,6 +77,7 @@ export function birth(mother: number, father: number) {
 
 export function die(slot: number, cause: number, place = -1) {
   const p = P(), d = S.dead, uid = p.uid[slot];
+  warBereavement(slot,cause);
   if(p.army[slot]){const unit=S.armies.find(a=>a.id===p.army[slot]);if(unit)unit.soldiers=unit.soldiers.filter(member=>member!==uid);p.army[slot]=0;}
   addEv(uid, Ev.DIED, cause, place >= 0 ? place : p.sett[slot]);
   // friends mourn, patrons lose a client, rivals are left with nothing to hate
@@ -166,6 +168,7 @@ function evText(t: number, a: number, b: number, sex: number): string {
     case Ev.FOUNDED: return `Led settlers to found ${sLink(a)}.`;
     case Ev.RULER: return `Became ${b ? 'ruler' : 'leader'} of ${polLink(a)}.`;
     case Ev.INVENTED: return `Discovered ${TECHS[a].n.toLowerCase()}.`;
+    case Ev.FOSTERED: return `Was taken in by ${pLink(a)} after losing both parents.`;
     case Ev.WARFLIGHT: return `Fled the fighting in ${sLink(a)} and settled in ${sLink(b)}.`;
     case Ev.PRISONER: return `Was taken captive at ${sLink(a)}.`;
     case Ev.RANSOMED: return `Was ransomed and returned to ${sLink(a)}.`;
@@ -210,6 +213,7 @@ export function lifeStory(uid: number) {
     age: (rec.alive ? S.year : rec.died) - rec.born, cause: rec.cause >= 0 ? DEATH_CAUSES[rec.cause] : '', job: JOBS[rec.job].name, jobId: rec.job,
     skill: sl >= 0 ? p.skill[sl] : 0, wealth: sl >= 0 ? p.wealth[sl] : 0, health: sl >= 0 ? p.health[sl] : 0, income: sl >= 0 ? p.income[sl] : 0, hunger: sl >= 0 ? p.hunger[sl] : 0,
     belief: sl>=0 ? S.beliefs[p.belief[sl]] : null,
+    guardian:sl>=0 && p.guardian[sl]?pLink(p.guardian[sl]):'',
     mentor: sl >= 0 && p.mentor[sl] ? pLink(p.mentor[sl]) : '', trust: sl >= 0 ? p.trust[sl] : 0,
     bonds: sl >= 0 ? bondsOf(sl) : null, needs: sl >= 0 ? needsOf(sl) : null,
     lastHunger: sl >= 0 && p.lastHunger[sl] > -1000000 ? p.lastHunger[sl] : null,

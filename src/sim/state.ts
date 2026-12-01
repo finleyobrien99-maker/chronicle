@@ -7,6 +7,7 @@ export class People {
   cap = 0; hi = 0; count = 0; nextUid = 1;
   free: number[] = [];
   uidSlot = new Map<number, number>();
+  guardian!:Int32Array;marryAfter!:Int32Array;
   army!:Int32Array;
   immunity!:Int32Array;
   belief!: Uint32Array;
@@ -30,6 +31,7 @@ export class People {
     this.skill = f(Float32Array, this.skill); this.wealth = f(Float32Array, this.wealth); this.health = f(Float32Array, this.health); this.hunger = f(Uint8Array, this.hunger);
     this.culture = f(Int16Array, this.culture); this.name = f(Int32Array, this.name); this.family = f(Int32Array, this.family); this.traits = f(Uint16Array, this.traits);
     this.flags = f(Uint8Array, this.flags); this.jobYears = f(Uint8Array, this.jobYears); this.alive = f(Uint8Array, this.alive); this.income = f(Float32Array, this.income); this.lastEv = f(Int32Array, this.lastEv); this.spouseSl = f(Int32Array, this.spouseSl);
+    this.guardian=f(Int32Array,this.guardian);this.marryAfter=f(Int32Array,this.marryAfter);
     this.army=f(Int32Array,this.army);
     this.immunity=f(Int32Array,this.immunity);
     this.belief = f(Uint32Array,this.belief);
@@ -76,6 +78,7 @@ export interface Settlement {
   foodRatio: number; wealth: number; budget: number; labour: number; hist: [number, string][]; routes: number; ftrade: number;
   soil:number; woodland:number; grievance:number; speaker:number; quarantine:number;
   guilds: number[]; lastFire: number; debtors: number; owed: number;
+  occupiedSince:number; lastRevolt:number; memorial:number;
   siege:number; formerOwner:number; majority:number;
   council: number[]; reserve:number; relief:number; lastRelief:number;
   raided: number; walls: boolean; plagueY: number; plagueName: string; blessUntil: number; fertileUntil: number; blightUntil: number; rainUntil: number; lastFam: number; toolsRatio: number;

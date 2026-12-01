@@ -58,6 +58,7 @@ export function settleBattle(a:Army,b:Army|undefined,t:Settlement,fort=1){
     if(c>=0 && result==='rout' && winner!==army.polity)epithets.set(army.commander,'the Unlucky');
   }
   for(const side of [left,right]){const s=side.polity===w.attacker?w.a:w.b;s.losses+=side.dead.length+side.captured.length;if(winner===side.polity)s.wins++;}
+  if(left.dead.length+right.dead.length>=4 && S.year-t.memorial>20){t.memorial=S.year;sHist(t,`The townspeople raised a memorial to the fallen at ${report.name}, including ${(left.remembered[0]??right.remembered[0])}.`);}
   S.battles.push(report);S.warStats.battles++;S.warStats.deaths+=left.dead.length+right.dead.length;
   const text=`${report.name.replace(/^the/,'The')} ended in ${result==='stalemate'?'a stalemate':`a ${result} for ${cTok(S.pols[winner])}`}. ${left.dead.length+right.dead.length} died.`;
   log(S.pols[a.polity],text,left.size+right.size>=100?2:1);sHist(t,text);

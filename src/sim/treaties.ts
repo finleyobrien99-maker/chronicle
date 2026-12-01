@@ -119,7 +119,7 @@ export function score(w: WarRecord) {
 export function handOver(s: Settlement, to: Polity) {
   const old = S.pols[s.polity];
   if (old.id === to.id) return;
-  s.formerOwner = old.id;
+  s.formerOwner = old.id;s.occupiedSince=S.year;s.grievance=Math.min(1,s.grievance+(s.culture===to.culture?.09:.28));
   s.polity = to.id;
   old.list = old.list.filter((t) => t.id !== s.id);
   if (!to.list.some((t) => t.id === s.id)) to.list.push(s);

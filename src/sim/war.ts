@@ -78,7 +78,7 @@ export function disband(a:Army){
   for(const uid of a.soldiers){const i=p.slot(uid);if(i<0||p.army[i]!==a.id)continue;
     p.army[i]=0;p.wealth[i]+=a.loot/Math.max(1,a.soldiers.length);
     if(home.alive)p.sett[i]=home.id;
-    p.flags[i]|=F_VETERAN;addEv(uid,Ev.RETURNED,a.home);
+    p.flags[i]|=F_VETERAN;if(a.veterans)p.renown[i]=Math.min(255,p.renown[i]+2);addEv(uid,Ev.RETURNED,a.home);
   }
   if(home.alive)home.stock[Gd.GRAIN]+=a.supply;
   a.supply=0;a.soldiers=[];a.strength=0;a.status='disbanded';

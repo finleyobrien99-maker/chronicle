@@ -9,6 +9,7 @@ import { economy, initMarket, jobOpen } from './economy';
 import { newPolity, newCulture, setRuler, polityYear, computeContacts, diplomacy, cTok, cTokCap, succeed, civName, updateGov } from './polity';
 import { newRoutes, tradeYear } from './trade';
 
+import { occupationYear } from './aftermath';
 import { armyYear } from './war';
 import { recordHistory } from './history';
 import { communityYear } from './community';
@@ -25,7 +26,7 @@ export function newSett(p: Polity, culture: number, x: number, y: number): Settl
     id: S.setts.length, name: word(S.cults[culture].lang, R() < .5 ? 2 : 3), polity: p.id, culture, x, y, tile: y * W + x, founded: S.year, founder: 0, alive: true,
     camp: !p.techs.has('agriculture'), pop: 0, adults: 0, households: 0, blds: [], nCore: 0, coreR: 1, st: mkStats(), foodRatio: 1, wealth: 0, budget: 0, labour: 10,
     soil:1, woodland:1, grievance:0, speaker:0, quarantine:-1000000, guilds: [], lastFire: -1e9, debtors: 0, owed: 0,
-    siege:-1,formerOwner:-1,majority:0, council:[], reserve:0, relief:0, lastRelief:-1e9,
+    occupiedSince:0,lastRevolt:-1000000,memorial:-1000000,siege:-1,formerOwner:-1,majority:0, council:[], reserve:0, relief:0, lastRelief:-1e9,
     hist: [], routes: 0, ftrade: 0, raided: -1e9, walls: false, plagueY: -1e9, plagueName: '', blessUntil: -1e9, fertileUntil: -1e9, blightUntil: -1e9, rainUntil: -1e9, lastFam: -1e9, toolsRatio: 0,
     avgInc: 1, foodPrice: 1, taxIn: 0, queueLen: 0, tradeProfit: 0, res: [], foodNeed: 0, moved: 0,
   } as unknown as Settlement;
@@ -169,7 +170,7 @@ function peopleYear() {
     const spS = p.spouseSl[i];
     if (age >= 16 && (p.sex[i] === 1 ? true : spS < 0) && (spS >= 0 || age >= 22)) s.households++;
     // marriage and children
-    if (age >= 16 && age <= 45 && spS < 0) { let l = singles.get(s.id); if (!l) singles.set(s.id, l = [[], []]); l[p.sex[i]].push(i); }
+    if (age >= 16 && age <= 45 && spS < 0 && Y>=p.marryAfter[i]) { let l = singles.get(s.id); if (!l) singles.set(s.id, l = [[], []]); l[p.sex[i]].push(i); }
     if (p.sex[i] === 0 && age >= 16 && age <= 44 && spS >= 0 && !p.army[spS] && p.sett[spS] === s.id) {
       const pol2 = pol; const modern = pol2.techs.has('computers') ? .3 : pol2.techs.has('electricity') ? .45 : pol2.techs.has('industry') ? .7 : 1;
       const f = .3 * capF * s.foodRatio * s.foodRatio * (age < 35 ? 1 : age < 40 ? .6 : .25) * modern * (pol2.faith > Y ? 1.1 : 1) * (s.fertileUntil > Y ? 1.7 : 1) * (s.camp ? (s.pop < 15 ? .72 : s.pop < 45 ? .6 : .48) : 1);
@@ -241,7 +242,7 @@ export function tick(visual: boolean) {
   if (R() < .02) S.droughts.push({ x: ri(0, W), y: ri(0, H), r: ri(20, 60), end: Y + ri(5, 25) }); S.droughts = S.droughts.filter(d => d.end > Y);
   for (let k = S.pendPlague.length - 1; k >= 0; k--) { const q = S.pendPlague[k]; if (q.y <= Y) { S.pendPlague.splice(k, 1); plagueHit(S.setts[q.s], q.name, false); } }
   peopleYear();
-  for (const s of S.setts) if (s.alive) { economy(s, S.pols[s.polity]); communityYear(s); bondsYear(s); institutionsYear(s, S.pols[s.polity]); }
+  for (const s of S.setts) if (s.alive) { economy(s, S.pols[s.polity]); communityYear(s); occupationYear(s); bondsYear(s); institutionsYear(s, S.pols[s.polity]); }
   tradeYear(visual);
   for (const pol of S.pols) if (pol.alive) polityYear(pol);
   diplomacy(); armyYear();
