@@ -194,7 +194,7 @@ function build(s: Settlement, p: Polity) {
   if (s.cnt[Bd.HOUSE] > w[Bd.HOUSE] * 1.35 + 2) { const hs = s.blds.filter(i => S.bT[i] === Bd.HOUSE); if (hs.length) ruinAtExport(hs[Math.floor(R() * hs.length)]); }
   if (s.cnt[Bd.FIELD] > w[Bd.FIELD] * 1.5 + 3) { const fs = s.blds.filter(i => S.bT[i] === Bd.FIELD); if (fs.length) ruinAtExport(fs[Math.floor(R() * fs.length)]); }
   s.coreR = 1 + Math.sqrt(s.nCore) * .6;
-  if (!s.walls && p.techs.has('masonry') && s.pop > 600 && S.year - s.raided < 60 && s.stock[Gd.STONE] > 30) { s.stock[Gd.STONE] -= 30; buildWalls(s, p.era); sHist(s, 'Stone walls were raised around the town.'); }
+  if (!s.walls && p.techs.has('masonry') && s.pop > 400 && (S.year - s.raided < 60 || p.wars.size > 0) && s.stock[Gd.STONE] > 30) { s.stock[Gd.STONE] -= 30; buildWalls(s, p.era); sHist(s, 'Stone walls were raised around the town.'); }
   // old buildings slowly rebuilt in the newer style
   if (s.blds.length && R() < .35) { const i = s.blds[Math.floor(R() * s.blds.length)]; if (S.bE[i] < p.era) { S.bE[i] = p.era; markDirtyExport(i); } }
   // daily footsteps keep the streets worn

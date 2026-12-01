@@ -29,6 +29,7 @@ export function settInfo(id: number) {
     words: S.cults[s.culture].lexicon.map((word,i)=>[meanings[i],word]),
     sharedWords: S.pols[S.player] ? intelligibility(S.cults[s.culture].lexicon,S.cults[S.pols[S.player].culture].lexicon) : 0,
     council: s.council.map(pLink), reserve:s.reserve, relief:s.relief, taxes:s.taxIn, budget:s.budget,
+    holder:cTok(p),occupation:s.occupiedSince,revolt:s.lastRevolt,memorial:s.memorial,sieges:S.sieges.filter(q=>q.town===s.id).slice(-8).map(q=>({start:q.start,end:q.end,outcome:q.outcome})),
     queue: s.queueLen, politics: s.camp ? null : townPolitics(s),
   };
 }

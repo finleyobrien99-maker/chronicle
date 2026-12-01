@@ -13,6 +13,8 @@ export class MapView {
   base = document.createElement('canvas'); terr = document.createElement('canvas'); built = document.createElement('canvas'); rivers = document.createElement('canvas');
   terrImg = new ImageData(W, H); builtImg = new ImageData(W, H); builtDirty = false; terrDirty = false; lastTerr = 0;
   shakeT = 0; hoverTile = -1; aimR = 0; walkers: Walker[] = []; lastWalkQ = 0;
+  onArmy = (_id:number) => false;
+  armyHits: {id:number;x:number;y:number}[] = [];
   onClick: (tile: number, uid: number) => void = () => {}; onHover: (tile: number) => void = () => {}; onWalkersWanted: (x0: number, y0: number, x1: number, y1: number) => void = () => {};
   constructor(cv: HTMLCanvasElement) {
     this.cv = cv; this.ctx = cv.getContext('2d')!; this.terr.width = this.built.width = W; this.terr.height = this.built.height = H;
@@ -96,10 +98,32 @@ export class MapView {
     this.drawWalkers(now);
     this.drawTravellers(now);
     this.labels();
+    this.drawCampaigns();
     if (this.aimR && this.hoverTile >= 0) { const hx = ox + (this.hoverTile % W + .5) * z, hy = oy + (((this.hoverTile / W) | 0) + .5) * z; ctx.strokeStyle = '#ffdf82'; ctx.fillStyle = 'rgba(255,223,130,.12)'; ctx.lineWidth = 2; ctx.setLineDash([]); ctx.beginPath(); ctx.arc(hx, hy, Math.max(4, this.aimR * z), 0, 7); ctx.fill(); ctx.stroke(); }
     const sel = G.setts.get(G.selS); if (sel) { ctx.strokeStyle = '#e8553f'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.arc(ox + (sel.x + .5) * z, oy + (sel.y + .5) * z, Math.max(12, (sel.camp ? 5 : 3.5 + Math.sqrt(sel.pop) * .2) * z), 0, 7); ctx.stroke(); ctx.setLineDash([]); }
     if (z >= 9 && now - this.lastWalkQ > 1500) { this.lastWalkQ = now; this.onWalkersWanted(x0, y0, x1, y1); }
     if (z < 9 && this.walkers.length) this.walkers = [];
+  }
+  drawCampaigns() {
+    const {ctx,cam}=this;
+    const x=(v:number)=>(v+.5-cam.x)*cam.z, y=(v:number)=>(v+.5-cam.y)*cam.z;
+    this.armyHits=[];
+    ctx.save();
+    for(const a of G.war.armies){
+      const px=x(a.x),py=y(a.y);
+      if(px < -30 || py < -30 || px > this.cw+30 || py > this.ch+30) continue;
+      const color=rgb(G.polCol[a.polity]??[225,174,95]);
+      ctx.strokeStyle=color;ctx.lineWidth=2;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(px,py);
+      for(const tile of a.path) ctx.lineTo(x(tile%W),y(Math.floor(tile/W)));
+      ctx.stroke();ctx.setLineDash([]);ctx.lineWidth=2;ctx.strokeStyle='#211b19';ctx.fillStyle=color;
+      ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px,py-19);ctx.lineTo(px+21,py-19);ctx.lineTo(px+17,py-12);ctx.lineTo(px+21,py-6);ctx.lineTo(px,py-6);ctx.closePath();ctx.fill();ctx.stroke();
+      ctx.font='bold 10px sans-serif';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.strokeText(String(a.size),px+9,py-9);ctx.fillText(String(a.size),px+9,py-9);
+      this.armyHits.push({id:a.id,x:px+9,y:py-12});
+    }
+    ctx.font='bold 16px sans-serif';ctx.textAlign='center';ctx.strokeStyle='#251916';ctx.lineWidth=3;ctx.fillStyle='#ffda9c';
+    for(const b of G.war.battles){const px=x(b.tile%W),py=y(Math.floor(b.tile/W));ctx.strokeText('⚔',px-8,py+10);ctx.fillText('⚔',px-8,py+10);}
+    for(const s of G.war.sieges){const px=x(s.tile%W),py=y(Math.floor(s.tile/W));for(let i=0;i<6;i++){const angle=i*Math.PI/3,tx=px+Math.max(15,s.radius*cam.z)*Math.cos(angle),ty=py+Math.max(12,s.radius*cam.z)*Math.sin(angle);ctx.beginPath();ctx.moveTo(tx-3,ty+2);ctx.lineTo(tx,ty-4);ctx.lineTo(tx+3,ty+2);ctx.closePath();ctx.fill();ctx.stroke();}}
+    ctx.restore();
   }
   riverLines(x0: number, y0: number, x1: number, y1: number) {
     const { ctx, cam } = this, z = cam.z, ox = -cam.x * z, oy = -cam.y * z, { river, biome } = G.earth; const paths = [null, new Path2D(), new Path2D(), new Path2D()];
@@ -179,6 +203,8 @@ export class MapView {
   }
   click(px: number, py: number) {
     let uid = 0, bd = 144; for (const w of this.walkers) { const d = (w.sx - px) ** 2 + (w.sy - py) ** 2; if (d < bd) { bd = d; uid = w.uid; } }
+    const flag=this.armyHits.find(a=>Math.abs(a.x-px)<12 && Math.abs(a.y-py)<9);
+    if(flag && this.onArmy(flag.id))return;
     const x = Math.floor(this.cam.x + px / this.cam.z), y = Math.floor(this.cam.y + py / this.cam.z); if (x < 0 || y < 0 || x >= W || y >= H) return;
     this.onClick(y * W + x, uid);
   }

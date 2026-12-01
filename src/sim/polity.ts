@@ -230,15 +230,16 @@ export function declare(r: Rel, a: Polity, b: Polity, instigator?:Polity,reason?
 export function diplomacy() {
   treatyYear();
   for (const [k, r] of S.rels) {
-    const A = S.pols[Math.floor(k / 4096)], B = S.pols[k % 4096]; if (!A || !B || !A.alive || !B.alive) { r.war = false; continue; }
+    const A = S.pols[Math.floor(k / 4096)], B = S.pols[k % 4096]; if (!A || !B) continue;
+    if (!A.alive || !B.alive) { if(r.war)makePeace(A,B,'white peace'); continue; }
     if (!A.contacts.has(B.id) && !r.war) { r.r *= .98; continue; }
     const ag = traitAggr(A.ruler) + traitAggr(B.ruler);
-    r.r += -r.border * .12 + r.trade * .35 - ag * .35 + (R() - .5) * 3 - (A.culture !== B.culture ? .15 : 0); r.r = clamp(r.r * .993, -100, 100);
+    r.r += -Math.min(4,r.border) * .22 + Math.min(3,r.trade) * .15 - ag * .35 + (R() - .5) * 3 - (A.culture !== B.culture ? .15 : 0); r.r = clamp(r.r * .993, -100, 100);
     if (!r.war) { if(r.r>55 && r.trade>0)r.pact=true;if(r.r<15)r.pact=false;
-      if (S.year>=r.truce && r.r < -40 && R() < .009*(1+Math.max(0,ag)) && A.wars.size<2 && B.wars.size<2) {const attacker=ag>0 && traitAggr(A.ruler)>=traitAggr(B.ruler)?A:B;startWar(attacker,attacker===A?B:A);} }
+      if (S.year>=r.truce && r.r < -32 && R() < .015*(1+Math.max(0,ag)) && A.wars.size<2 && B.wars.size<2) {const attacker=ag>0 && traitAggr(A.ruler)>=traitAggr(B.ruler)?A:B;startWar(attacker,attacker===A?B:A);} }
     else {
       r.weary++; if(r.weary%6===0){muster(A,B);muster(B,A);}
-      const w=S.wars[r.current];if(w && (!A.list.length || !B.list.length || (r.weary>=4 && R()<Math.min(.42,r.weary/180+Math.abs(score(w))*.026))))makePeace(A,B);
+      const w=S.wars[r.current];if(w && (!A.list.length || !B.list.length || (r.weary>=4 && R()<Math.min(.38,r.weary/240+Math.abs(score(w))*.023))))makePeace(A,B);
     }
   }
 }

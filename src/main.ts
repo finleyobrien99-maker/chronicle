@@ -2,6 +2,7 @@ import './ui/style.css';
 import { W, H, N, ACTS, BIOME_NAME, BLD_NAME, RES_NAMES, JOBS, Bd, type Act } from './shared/data';
 import { G, type Walker } from './state';
 import { MapView } from './render/map';
+import { campaignPane } from './ui/warpanes';
 import { paneAtlas, atlasResults, paneJournal, panePowers, paneSett, panePerson, paneChron, paneNotables, paneBuilding, startScreen, yearStr, fmt, tok } from './ui/panes';
 
 const $ = <T extends HTMLElement = HTMLElement>(q: string) => document.querySelector(q) as T;
@@ -34,6 +35,12 @@ async function scrub(){
   const rev=++historyRevision;
   const f=await ask({kind:'past',id:Number($<HTMLInputElement>('#historicalFrame').value)});
   if(!f || rev!==historyRevision || !globeActive)return;
+  const events=$<HTMLSelectElement>('#historicalWar');
+  const battles=f.conflicts.battles, sieges=f.conflicts.sieges;
+  events.replaceChildren(new Option(`${battles.length} battles · ${sieges.length} sieges since last snapshot`,''));
+  for(const b of battles)events.add(new Option(yearStr(b.year)+' · '+b.name,'battle/'+b.id));
+  for(const s of sieges)events.add(new Option(yearStr(s.year)+' · Siege of '+s.name,'town/'+s.town));
+  events.hidden=!battles.length && !sieges.length;
   globe.setHistory(f); $('#historicalYear').textContent=yearStr(f.year)+' · '+fmt(f.population)+' people';
 }
 $('#history').onclick=async()=>{
@@ -44,6 +51,11 @@ $('#history').onclick=async()=>{
   const slider=$<HTMLInputElement>('#historicalFrame');
   slider.max=String(count-1); slider.value=slider.max;
   $('#timeline').hidden=false; scrub();
+};
+$('#historicalWar').onchange=e=>{
+  const [kind,id]=(e.target as HTMLSelectElement).value.split('/');
+  if(kind==='battle'){campaignViewId=Number(id);setTab('battle');}
+  if(kind==='town')openSett(Number(id),false);
 };
 $('#historicalFrame').oninput=scrub;
 $('#live').onclick=closeHistory;
@@ -61,6 +73,7 @@ $('#viewMode').onclick = async () => {
         (x,y,r) => ask({kind:'walkers',x0:x-r,x1:x+r,y0:y-r,y1:y+r,max:1600,priority:[G.selP,...G.bookmarks.keys()]}));
       let saved: string | null = null; try { saved = localStorage.getItem('chronicle.gfx'); } catch {}
       if (saved === 'low' || saved === 'high') globe.setQuality(saved, true);
+      globe.onArmy=id=>map.onArmy(id);
       globe.onSlow = () => { gfxLabel(); toast('Switched to lighter graphics to keep things smooth. Use the Graphics button to change it back.'); };
       gfxLabel();
     }
@@ -85,6 +98,7 @@ worker.onmessage = e => {
   const m = e.data;
   if (m.type === 'reply') { const f = waiting.get(m.qid); waiting.delete(m.qid); f?.(m.data); return; }
   if (m.type !== 'frame') return;
+  G.war=m.war;
   G.year = m.year; G.player = m.player; G.people = m.people; G.born = m.born; G.died = m.died; G.me = m.me; G.yps = m.yps;
   G.pols = []; for (const p of m.pols) { G.pols[p.id] = p; G.polCol[p.id] = p.col; }
   G.droughts=m.droughts;
@@ -123,6 +137,7 @@ function refreshAtlas() {
     b.setAttribute('aria-pressed', String(active));
   });
 }
+let campaignViewId = -1;
 async function refresh(force = false) {
   const now = performance.now(); if (!force && now - lastPane < 700) return; lastPane = now;
   const P = $('#pane'); const request = ++revision; let html = '';
@@ -136,6 +151,7 @@ async function refresh(force = false) {
     return;
   }
   if (tab === 'you') html = panePowers(G.me, aim?.id ?? '', spawnSize);
+  else if (tab === 'wars' || tab === 'army' || tab === 'battle') html = campaignPane(tab, await ask({kind:tab,id:campaignViewId}));
   else if (tab === 'inspect') { if (G.selS >= 0) paneData = await ask({ kind: 'sett', id: G.selS }); html = paneSett(G.selS >= 0 ? paneData : null); }
   else if (tab === 'journal') html = paneJournal();
   else if (tab === 'person') { const d = G.selP ? await ask({ kind: 'person', id: G.selP }) : null; html = d ? panePerson(d) : `<button class="back" data-view="journal">← Bookmarked lives</button><h2>Lost to history</h2><p>This person's records have faded.</p>${G.bookmarks.has(G.selP) ? `<button data-bookmark="${G.selP}">Remove bookmark</button>` : ''}`; }
@@ -161,6 +177,8 @@ function linkClick(e: Event) {
 $('#pane').addEventListener('click', e => {
   if (linkClick(e)) return; const t = e.target as HTMLElement;
   const b = t.closest<HTMLElement>('button');
+  if(b?.dataset.locateArmy !== undefined){const a=G.war.armies.find(a=>a.id===Number(b.dataset.locateArmy)); if(a){focusPlace(a.x,a.y,14);if(globeActive)globe?.camera.focus(a.x,a.y,.024);}return;}
+  for (const kind of ['wars','army','battle']) if (b?.dataset[kind] !== undefined) { campaignViewId=Number(b.dataset[kind]); setTab(kind); return; }
   if (b?.dataset.view) { setTab(b.dataset.view); return; }
   if (b?.dataset.scope) { atlasMine = b.dataset.scope === 'mine'; atlasPage = 0; refreshAtlas(); return; }
   if (b?.dataset.page) { atlasPage = Math.max(0, atlasPage + Number(b.dataset.page)); refreshAtlas(); return; }
@@ -223,6 +241,7 @@ map.onClick = (tile, uid) => {
   for (const s of G.setts.values()) { const d = (s.x - x) ** 2 + (s.y - y) ** 2; if (d < bd || (o >= 0 && s.p === o && d < 260 && d < bd * 4)) { bd = d; best = s.id; } }
   if (best >= 0) openSett(best, false);
 };
+map.onArmy = id => { if(aim)return false; campaignViewId=id;setTab('army');return true; };
 map.onHover = tile => {
   if (aim && globeActive) globe?.targetTile(tile);
   const h = $('#hover'); if (tile < 0) { h.textContent = ''; return; } const b = G.earth.biome[tile];

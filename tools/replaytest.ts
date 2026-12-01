@@ -31,8 +31,11 @@ function advance(visual: boolean) {
     jobs: S.ppl.job.slice(0, S.ppl.hi),
     mentors: S.ppl.mentor.slice(0, S.ppl.hi),
     trust: S.ppl.trust.slice(0, S.ppl.hi),
+    service: S.ppl.army.slice(0, S.ppl.hi),
+    campaigns: structuredClone({armies:S.armies,wars:S.wars,sieges:S.sieges,battles:S.battles,treaties:S.treaties,captives:S.captives,blockades:S.blockades}),
   };
 }
+assert.throws(()=>restore({...saved,version:saved.version-1}),/Unsupported save version/);
 const expected = advance(false);
 assert.ok(expected.mentors.some((uid) => uid > 0));
 assert.equal(restore(saved).get(1), 'Founder');

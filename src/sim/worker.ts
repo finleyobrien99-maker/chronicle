@@ -1,4 +1,5 @@
 // The simulation runs here, off the main thread, so the map stays smooth however busy history gets.
+import { warMap,armyInfo,battleInfo,warInfo } from './warquery';
 import { recomputeOwn } from './tiles';
 import { N } from '../shared/data';
 import { S } from './state';
@@ -27,7 +28,7 @@ function frame(force = false) {
   // land a god reshaped: [tile, biome, elevation, river] for each
   const td = S.terraDirty; S.terraDirty = []; const terra = new Int32Array(td.length * 4);
   td.forEach((i, k) => { terra[k * 4] = i; terra[k * 4 + 1] = S.biome[i]; terra[k * 4 + 2] = S.elev[i]; terra[k * 4 + 3] = S.river[i]; });
-  post({ type: 'frame', year: S.year, player: S.player, people, born: S.born, died: S.died, setts, pols, droughts:S.droughts, di, dt, de, dl, own, terra, logs: newLogs, trav, yps: paused ? 0 : yps, me: playerView() },
+  post({ type: 'frame', war:warMap(),year: S.year, player: S.player, people, born: S.born, died: S.died, setts, pols, droughts:S.droughts, di, dt, de, dl, own, terra, logs: newLogs, trav, yps: paused ? 0 : yps, me: playerView() },
     [di.buffer, dt.buffer, de.buffer, dl.buffer, terra.buffer, ...(own ? [own.buffer] : [])]);
 }
 function loop() {
@@ -63,7 +64,7 @@ self.onmessage = (e: MessageEvent) => {
     case 'adopt': S.player = m.id; S.ownDirty = true; frame(true); break;
     case 'q': {
       let data: any = null;
-      if (m.kind === 'history') data=S.history.length; else if(m.kind==='past')data=S.history[m.id]; else if (m.kind === 'sett') data = settInfo(m.id); else if (m.kind === 'polity') data = polityInfo(m.id); else if (m.kind === 'notables') data = notablePeople(m.id);
+      if(m.kind==='army')data=armyInfo(m.id);else if(m.kind==='wars')data=warInfo(m.id);else if(m.kind==='battle')data=battleInfo(m.id);else if (m.kind === 'history') data=S.history.length; else if(m.kind==='past')data=S.history[m.id]; else if (m.kind === 'sett') data = settInfo(m.id); else if (m.kind === 'polity') data = polityInfo(m.id); else if (m.kind === 'notables') data = notablePeople(m.id);
       else if (m.kind === 'person') data = person(m.id); else if (m.kind === 'walkers') data = walkers(m.x0, m.y0, m.x1, m.y1, m.max, m.priority); else if (m.kind === 'building') data = buildingInfo(m.tile);
       post({ type: 'reply', qid: m.qid, data }); break;
     }

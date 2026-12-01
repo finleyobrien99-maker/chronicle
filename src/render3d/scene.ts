@@ -10,7 +10,7 @@ import { GlobeCamera, normalAt } from './camera';
 import { Terrain, updateLandUse, uniforms } from './terrain';
 import { Sky } from './sky';
 import { Flora } from './flora';
-import { buildingModel, sheepModel, wallSegment } from './models';
+import { campaignStandard, boatModel, personModel, tentModel, buildingModel, sheepModel, wallSegment } from './models';
 import { TILE, frameAt, hash01, heightAt, surfacePoint } from './height';
 import { Traffic } from './traffic';
 import { LocalPeople, type WalkerQuery } from './people';
@@ -27,7 +27,7 @@ class Batches {
   private c = new Color();
   constructor(private group: Group) {}
   begin() { for (const b of this.map.values()) b.n = 0; }
-  push(geo: BufferGeometry, m: Matrix4, tint: number) {
+  push(geo: BufferGeometry, m: Matrix4, tint: number, colour?: Color) {
     let b = this.map.get(geo);
     if (!b) { b = { mesh: this.make(geo, 64), n: 0 }; this.map.set(geo, b); }
     if (b.n >= b.mesh.instanceMatrix.count) {
@@ -37,7 +37,7 @@ class Batches {
       this.group.remove(b.mesh); b.mesh.dispose(); b.mesh = bigger;
     }
     b.mesh.setMatrixAt(b.n, m);
-    b.mesh.setColorAt(b.n++, this.c.setRGB(tint, tint, tint * .98));
+    b.mesh.setColorAt(b.n++, colour ?? this.c.setRGB(tint, tint, tint * .98));
   }
   end() {
     for (const b of this.map.values()) {
@@ -64,6 +64,12 @@ export class Globe {
   private buildings = new Group();
   private batches = new Batches(this.buildings);
   private flora: Flora;
+  private forces = new Group();
+  private forceBatch = new Batches(this.forces);
+  private models = {flag:campaignStandard(),boat:boatModel(),soldier:personModel('all'),tent:tentModel(),scar:new SphereGeometry(1,8,4)};
+  private forceTint = new Color();
+  private flagPoint = new Vector3();
+  onArmy = (_id:number) => false;
   private markers = new InstancedMesh(new SphereGeometry(1, 10, 7), new MeshBasicMaterial({ toneMapped: false }), settlementBudget);
   private markerTiles: number[] = [];
   private ray = new Raycaster();
@@ -136,7 +142,7 @@ export class Globe {
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.scene.add(this.sun, this.sun.target, this.hemi, new AmbientLight(0xffffff, .18));
-    this.scene.add(this.sky.stars, this.sky.group, this.terrain.group, this.markers, this.buildings, this.people.mesh, this.people.heads, ...this.traffic.meshes, this.target);
+    this.scene.add(this.sky.stars, this.sky.group, this.terrain.group, this.markers, this.buildings, this.forces, this.people.mesh, this.people.heads, ...this.traffic.meshes, this.target);
     this.target.visible = false;
     this.target.renderOrder = 2;
     this.markers.count = 0;
@@ -162,6 +168,15 @@ export class Globe {
       if (e.pointerId !== pointer) return;
       pointer = -1;
       if (!this.history && travel < 5) {
+        const rect=canvas.getBoundingClientRect(), view=this.camera.view;
+        for(const a of G.war.armies){
+          surfacePoint(a.x,a.y,this.flagPoint);
+          if(this.flagPoint.dot(view.position)<this.flagPoint.lengthSq())continue;
+          this.flagPoint.project(view);
+          const dx=(this.flagPoint.x+1)*rect.width/2-(e.clientX-rect.left);
+          const dy=(1-this.flagPoint.y)*rect.height/2-(e.clientY-rect.top);
+          if(Math.hypot(dx,dy)<16 && this.onArmy(a.id))return;
+        }
         const tile = this.pick(e, true);
         if (tile >= 0) click(tile, this.people.pick(this.renderer, this.camera.view, e, this.scene));
       }
@@ -183,6 +198,30 @@ export class Globe {
     if (!hits.length) return -1;
     const hit = hits[0], p = hit.point.clone().normalize();
     return hit.object === this.markers && hit.instanceId !== undefined ? this.markerTiles[hit.instanceId] : tileFromDirection(p.x, p.y, p.z);
+  }
+  private syncCampaigns(distance:number,cx:number,cy:number) {
+    const scene=this.history ? this.history.war : G.war;
+    const batch=this.forceBatch,models=this.models,m=this.m;
+    batch.begin();
+    for(const a of scene?.armies??[]){
+      const rgb=G.polCol[a.polity]??[215,177,111];
+      const tint=this.forceTint.setStyle('rgb('+rgb.join(',')+')');
+      const scale=Math.max(1.6,distance*12);
+      batch.push(a.naval?models.boat:models.flag,frameAt(a.x,a.y,m,scale),1,tint);
+      if(distance>.23 || Math.hypot(cx-a.x,cy-a.y)>30)continue;
+      const count=Math.min(a.naval?8:48,a.size);
+      for(let i=0;i<count;i++){
+        const x=a.x+((i%6)-Math.min(5,count-1)/2)*.12,y=a.y+(.5+Math.floor(i/6))*.12;
+        batch.push(a.naval?models.boat:models.soldier,frameAt(x,y,m,a.naval?.65:1.3),1,tint);
+      }
+    }
+    for(const s of scene?.sieges??[])for(let i=0;i<12;i++){
+      const angle=i*Math.PI/6,r=Math.max(s.radius,distance*1.8);
+      if(isWater(G.earth.biome[Math.round(Math.floor(s.tile/W)+r*Math.sin(angle))*W+Math.round(s.tile%W+r*Math.cos(angle))]))continue;
+      batch.push(models.tent,frameAt(s.tile%W+r*Math.cos(angle),Math.floor(s.tile/W)+r*Math.sin(angle),m,Math.max(1,distance*5),angle),.95);
+    }
+    for(const b of scene?.battles??[])batch.push(models.scar,frameAt(b.tile%W,Math.floor(b.tile/W),m,.45,0,.000012,.035),1,this.forceTint.setHex(0x543527));
+    batch.end();
   }
   private focus() {
     const cam = this.camera;
@@ -357,6 +396,7 @@ export class Globe {
       this.terrain.overlay(this.borders, !this.history && this.layer === 'shocks', this.historicOwners);
       this.terrain.update(view.position);
       this.syncMarkers();
+      this.syncCampaigns(dist,cx,cy);
       this.syncBuildings(cx, cy);
       this.flora.update(cx, cy, dist, this.history ? -1 - (this.history.year | 0) : G.bVer);
       if (dist < .5 && (now - this.luAt > 600 || this.luKey !== Math.round(cx / 24) + '/' + Math.round(cy / 24) + '/' + G.bVer)) {

@@ -173,10 +173,10 @@ function evText(t: number, a: number, b: number, sex: number): string {
     case Ev.PRISONER: return `Was taken captive at ${sLink(a)}.`;
     case Ev.RANSOMED: return `Was ransomed and returned to ${sLink(a)}.`;
     case Ev.EXCHANGED: return `Was released and returned to ${sLink(a)}.`;
-    case Ev.LEVIED: return `Left ${sLink(a)} to march towards ${sLink(b)}.`;
+    case Ev.LEVIED: { const w=S.wars[b]; return w ? `Left ${sLink(a)} to serve in the war between ${polLink(w.attacker)} and ${polLink(w.defender)} over ${w.reason}.` : `Left ${sLink(a)} to serve in the army.`; }
     case Ev.RETURNED: return `Returned from service to ${sLink(a)}.`;
     case Ev.DESERTED: return `Left the hungry army and returned to ${sLink(a)}.`;
-    case Ev.BATTLE: return `Fought at ${sLink(a)}.`;
+    case Ev.BATTLE: return `Fought in ${S.battles[b]?.name ?? 'a battle'} near ${sLink(a)}.`;
     case Ev.WOUNDED: return `Was wounded in battle.`;
     case Ev.DIED: return `Died ${DEATH_CAUSES[a]}${b >= 0 && S.setts[b] ? ` in ${sLink(b)}` : ''}.`;
     case Ev.MASTER: return `Became a master ${JOBS[a].name.toLowerCase()}.`;
@@ -222,6 +222,7 @@ export function lifeStory(uid: number) {
     father: rec.father ? pLink(rec.father) : '', mother: rec.mother ? pLink(rec.mother) : '', spouse: rec.spouse ? pLink(rec.spouse) : '',
     spouseAlive: rec.spouse ? p.slot(rec.spouse) >= 0 : false,
     children: kids.map(pLink), siblings: sib.slice(0, 16).map(pLink), grandparents: gp.map(pLink),
+    service: evs.filter(([,t]) => [Ev.LEVIED,Ev.BATTLE,Ev.WOUNDED,Ev.PRISONER,Ev.RANSOMED,Ev.EXCHANGED,Ev.DESERTED,Ev.RETURNED].includes(t)).map(([y,t,a,b]) => ({year:yr(y),text:evText(t,a,b,rec.sex),report:[Ev.BATTLE,Ev.WOUNDED,Ev.PRISONER].includes(t)?b:-1})),
     story: evs.map(([y, t, a, b]) => [yr(y), evText(t, a, b, rec.sex)] as [string, string]).filter(e => e[1]),
   };
 }

@@ -256,6 +256,16 @@ export function cartModel() {
   k.gable(.1, .08, .04, C.white, 0, .065).box(.05, .05, .03, C.bark, .1, 0);
   return k.build();
 }
+export function campaignStandard() {
+  const kit = new Kit();
+  kit.cyl(.006,.007,.22,5,C.woodD,0,.02);
+  kit.box(.12,.073,.007,0xffffff,.06,.20);
+  kit.box(.085,.014,.008,C.white,.043,.158);
+  return kit.build();
+}
+export function tentModel() {
+  return new Kit().gable(.28,.22,.18,C.white,0,0).build();
+}
 export function boatModel() {
   const k = new Kit();
   k.box(.2, .04, .07, C.wood, 0, 0).box(.06, .04, .05, C.wood, .11, 0).cyl(.005, .005, .2, 4, C.beam, 0, .04).box(.005, .13, .11, C.white, .005, .08);

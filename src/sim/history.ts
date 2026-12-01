@@ -1,3 +1,4 @@
+import { warMap } from './warquery';
 import { lvl } from './tiles';
 import { S } from './state';
 export function recordHistory() {
@@ -15,5 +16,13 @@ export function recordHistory() {
     const type=S.bT[i],road=lvl(i);
     if(type || road)structures.push((i*2048)+(type<<4)+(type ? S.bE[i] : road));
   }
-  S.history.push({year:S.year,places,population:S.ppl.count,structures:Uint32Array.from(structures),ownershipRuns:Int32Array.from(ownershipRuns)});
+  const since=S.history.at(-1)?.year ?? S.year-1;
+  const battles:{id:number;year:number;name:string}[]=[],sieges:{town:number;year:number;name:string}[]=[];
+  for(let i=S.battles.length-1;i>=0 && S.battles[i].year>since;i--){
+    const b=S.battles[i];battles.push({id:b.id,year:b.year,name:b.name});
+  }
+  for(let i=S.sieges.length-1;i>=0 && S.sieges[i].start>since;i--){
+    const s=S.sieges[i];sieges.push({town:s.town,year:s.start,name:S.setts[s.town].name});
+  }
+  S.history.push({war:warMap(),conflicts:{battles,sieges},year:S.year,places,population:S.ppl.count,structures:Uint32Array.from(structures),ownershipRuns:Int32Array.from(ownershipRuns)});
 }

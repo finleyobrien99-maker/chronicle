@@ -121,7 +121,7 @@ export function findSite(x0: number, y0: number, mn: number, mx: number, agri: b
 
 // ---------- A* over land, preferring existing roads ----------
 const gS = new Float32Array(N), came = new Int32Array(N), stp = new Int32Array(N), cls = new Int32Array(N); let stampN = 0;
-export function astar(a: number, b: number, limit = 40000): number[] | null {
+export function astar(a: number, b: number, limit = 40000, sea = false): number[] | null {
   stampN++; const hf: number[] = [], hi: number[] = [];
   const push = (f: number, i: number) => { hf.push(f); hi.push(i); let k = hf.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (hf[p] <= hf[k]) break; [hf[p], hf[k]] = [hf[k], hf[p]];[hi[p], hi[k]] = [hi[k], hi[p]]; k = p; } };
   const pop = () => { const r = hi[0], lf = hf.pop()!, li = hi.pop()!; if (hf.length) { hf[0] = lf; hi[0] = li; let k = 0; for (; ;) { const l = 2 * k + 1, r2 = l + 1; let m = k; if (l < hf.length && hf[l] < hf[m]) m = l; if (r2 < hf.length && hf[r2] < hf[m]) m = r2; if (m === k) break;[hf[m], hf[k]] = [hf[k], hf[m]];[hi[m], hi[k]] = [hi[k], hi[m]]; k = m; } } return r; };
@@ -132,8 +132,8 @@ export function astar(a: number, b: number, limit = 40000): number[] | null {
     if (cls[cur] === stampN) continue; cls[cur] = stampN; const cx = cur % W, cy = (cur / W) | 0;
     for (let d = 0; d < 8; d++) {
       const nx = cx + DX[d], ny = cy + DY[d]; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; const j = ny * W + nx; const bj = S.biome[j];
-      if (isWater(bj) || cls[j] === stampN) continue;
-      let c = B_MOVE[bj] * (S.wear[j] > 30 ? .35 : S.wear[j] > 6 ? .65 : 1) + (S.river[j] ? .6 : 0) + (S.bT[j] && j !== b && S.bT[j] !== Bd.FIELD ? 2 : 0); if (d > 3) c *= 1.414;
+      if ((!sea && isWater(bj)) || cls[j] === stampN) continue;
+      let c = (sea && isWater(bj) ? .95 : B_MOVE[bj]) * (S.wear[j] > 30 ? .35 : S.wear[j] > 6 ? .65 : 1) + (S.river[j] ? .6 : 0) + (S.bT[j] && j !== b && S.bT[j] !== Bd.FIELD ? 2 : 0); if (d > 3) c *= 1.414;
       const g = gS[cur] + c; if (stp[j] !== stampN || g < gS[j]) { stp[j] = stampN; gS[j] = g; came[j] = cur; push(g + h(j), j); }
     }
   }
