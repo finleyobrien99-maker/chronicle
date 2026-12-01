@@ -78,6 +78,11 @@ export class Globe {
   borders = false;
   layer = 'places';
   quality: 'high' | 'low' = 'high';
+  aimR = 0;
+  private shakeT = -1e9;
+  shake() { this.shakeT = performance.now(); }
+  /** A god reshaped land: repaint and rebuild it, and redo trees and buildings there. */
+  terrainChanged(tiles: number[]) { this.terrain.terrainChanged(tiles); this.flora.reset(); this.builtKey = ''; this.refreshed = -Infinity; }
   private qualityLocked = false;
   onSlow?: () => void;
   private frameTimes: number[] = [];
@@ -330,6 +335,7 @@ export class Globe {
     this.last = now;
     cam.update(delta);
     const dist = cam.distance;
+    if (now - this.shakeT < 700) { const k = (1 - (now - this.shakeT) / 700) * dist * .012; view.position.x += (Math.random() - .5) * k; view.position.y += (Math.random() - .5) * k; view.position.z += (Math.random() - .5) * k; view.updateMatrixWorld(); }
     view.near = Math.max(.00004, dist * .04); view.far = dist * 40 + 3; view.updateProjectionMatrix();
     // atmosphere: space from orbit, hazy sky near the ground
     const close = Math.min(1, Math.max(0, (.32 - dist) / .26));
@@ -345,7 +351,7 @@ export class Globe {
     this.traffic.visible = !this.history;
     this.traffic.update(delta, dist);
     this.markers.visible = !!this.history || dist >= 0.16;
-    this.target.scale.setScalar(Math.max(1, dist / .035));
+    this.target.scale.setScalar(this.aimR ? this.aimR / .62 : Math.max(1, dist / .035));
     const [cx, cy] = this.focus();
     if (now - this.refreshed > 150) {
       this.terrain.overlay(this.borders, !this.history && this.layer === 'shocks', this.historicOwners);

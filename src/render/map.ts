@@ -12,7 +12,7 @@ export class MapView {
   cam = { x: 0, y: 0, z: 1 };
   base = document.createElement('canvas'); terr = document.createElement('canvas'); built = document.createElement('canvas'); rivers = document.createElement('canvas');
   terrImg = new ImageData(W, H); builtImg = new ImageData(W, H); builtDirty = false; terrDirty = false; lastTerr = 0;
-  shakeT = 0; hoverTile = -1; walkers: Walker[] = []; lastWalkQ = 0;
+  shakeT = 0; hoverTile = -1; aimR = 0; walkers: Walker[] = []; lastWalkQ = 0;
   onClick: (tile: number, uid: number) => void = () => {}; onHover: (tile: number) => void = () => {}; onWalkersWanted: (x0: number, y0: number, x1: number, y1: number) => void = () => {};
   constructor(cv: HTMLCanvasElement) {
     this.cv = cv; this.ctx = cv.getContext('2d')!; this.terr.width = this.built.width = W; this.terr.height = this.built.height = H;
@@ -27,25 +27,42 @@ export class MapView {
 
   /** Paint the terrain once: biome colours, hill shading, rivers. */
   buildBase() {
-    const b = this.base; b.width = W * S2; b.height = H * S2; const bx = b.getContext('2d')!; const img = bx.createImageData(W * S2, H * S2), d = img.data, PW = W * S2;
-    const { biome, elev, river } = G.earth;
+    const b = this.base; b.width = W * S2; b.height = H * S2;
+    this.paintBase(0, 0, W - 1, H - 1);
+    this.rivers.width = W; this.rivers.height = H; this.paintRivers(0, 0, W - 1, H - 1);
+  }
+  /** Repaint part of the terrain (tile bounds, inclusive): biome colours, hill shading, tree texture. */
+  paintBase(x0: number, y0: number, x1: number, y1: number) {
+    const bx = this.base.getContext('2d')!, PW = (x1 - x0 + 1) * S2, img = bx.createImageData(PW, (y1 - y0 + 1) * S2), d = img.data;
+    const { biome, elev } = G.earth;
     const e = (x: number, y: number) => { x = Math.max(0, Math.min(W - 1, x)); y = Math.max(0, Math.min(H - 1, y)); const i = y * W + x; return isWater(biome[i]) ? 0 : elev[i] / 255; };
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const i = y * W + x, bi = biome[i]; let c = BIOME_COL[bi].slice();
       if (bi === Bi.DEEP || bi === Bi.SHAL) { let coast = false; for (let k = 0; k < 4; k++) { const nx = x + DX[k], ny = y + DY[k]; if (nx >= 0 && ny >= 0 && nx < W && ny < H && !isWater(biome[ny * W + nx])) coast = true; } if (coast) c = c.map(v => v + 14); }
       else { const sh = Math.max(.72, Math.min(1.3, 1 + (e(x - 1, y - 1) - e(x + 1, y + 1)) * 5)); c = c.map(v => v * sh); if (elev[i] > 200) c = c.map(v => v * .5 + 120); }
       const tree = bi === Bi.FOREST || bi === Bi.JUNGLE || bi === Bi.TAIGA;
       for (let py = 0; py < S2; py++) for (let px = 0; px < S2; px++) {
-        const X = x * S2 + px, Y = y * S2 + py, o = (Y * PW + X) * 4, n = (hash(X, Y, 7) - .5) * 12; const k = tree && hash(X, Y, 9) < .28 ? .78 : 1;
+        const X = x * S2 + px, Y = y * S2 + py, o = ((Y - y0 * S2) * PW + X - x0 * S2) * 4, n = (hash(X, Y, 7) - .5) * 12; const k = tree && hash(X, Y, 9) < .28 ? .78 : 1;
         let r = c[0] * k + n, g = c[1] * k + n, bb = c[2] * k + n;
         d[o] = r; d[o + 1] = g; d[o + 2] = bb; d[o + 3] = 255;
       }
     }
-    bx.putImageData(img, 0, 0);
-    // rivers get their own layer: pixels when zoomed out, smooth lines when zoomed in
-    this.rivers.width = W; this.rivers.height = H; const rx = this.rivers.getContext('2d')!, ri = rx.createImageData(W, H);
-    for (let i = 0; i < N; i++) if (river[i]) { const o = i * 4; ri.data[o] = 62; ri.data[o + 1] = 126; ri.data[o + 2] = 160; ri.data[o + 3] = river[i] > 1 ? 255 : 170; }
-    rx.putImageData(ri, 0, 0);
+    bx.putImageData(img, x0 * S2, y0 * S2);
+  }
+  // rivers get their own layer: pixels when zoomed out, smooth lines when zoomed in
+  paintRivers(x0: number, y0: number, x1: number, y1: number) {
+    const rx = this.rivers.getContext('2d')!, w = x1 - x0 + 1, ri = rx.createImageData(w, y1 - y0 + 1), river = G.earth.river;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = y * W + x; if (!river[i]) continue; const o = ((y - y0) * w + x - x0) * 4; ri.data[o] = 62; ri.data[o + 1] = 126; ri.data[o + 2] = 160; ri.data[o + 3] = river[i] > 1 ? 255 : 170; }
+    rx.putImageData(ri, x0, y0);
+  }
+  /** A god reshaped some land: repaint just around it. */
+  terrainChanged(tiles: number[]) {
+    if (!tiles.length) return;
+    let x0 = W, y0 = H, x1 = 0, y1 = 0;
+    for (const t of tiles) { const x = t % W, y = (t / W) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    x0 = Math.max(0, x0 - 2); y0 = Math.max(0, y0 - 2); x1 = Math.min(W - 1, x1 + 2); y1 = Math.min(H - 1, y1 + 2);
+    if (x1 - x0 > W / 2) { x0 = 0; x1 = W - 1; } // wrapped across the dateline
+    this.paintBase(x0, y0, x1, y1); this.paintRivers(x0, y0, x1, y1); this.terrDirty = true;
   }
   rebuildTerr() {
     const d = this.terrImg.data, own = G.own, cols = G.polCol;
@@ -79,6 +96,7 @@ export class MapView {
     this.drawWalkers(now);
     this.drawTravellers(now);
     this.labels();
+    if (this.aimR && this.hoverTile >= 0) { const hx = ox + (this.hoverTile % W + .5) * z, hy = oy + (((this.hoverTile / W) | 0) + .5) * z; ctx.strokeStyle = '#ffdf82'; ctx.fillStyle = 'rgba(255,223,130,.12)'; ctx.lineWidth = 2; ctx.setLineDash([]); ctx.beginPath(); ctx.arc(hx, hy, Math.max(4, this.aimR * z), 0, 7); ctx.fill(); ctx.stroke(); }
     const sel = G.setts.get(G.selS); if (sel) { ctx.strokeStyle = '#e8553f'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.arc(ox + (sel.x + .5) * z, oy + (sel.y + .5) * z, Math.max(12, (sel.camp ? 5 : 3.5 + Math.sqrt(sel.pop) * .2) * z), 0, 7); ctx.stroke(); ctx.setLineDash([]); }
     if (z >= 9 && now - this.lastWalkQ > 1500) { this.lastWalkQ = now; this.onWalkersWanted(x0, y0, x1, y1); }
     if (z < 9 && this.walkers.length) this.walkers = [];

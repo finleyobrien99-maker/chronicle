@@ -142,6 +142,6 @@ export function buildingInfo(tile: number) {
 }
 export function playerView() {
   const p = S.pols[S.player]; if (!p) return null;
-  return { pol: polityInfo(S.player), gods: S.gods };
+  return { pol: polityInfo(S.player) };
 }
 void personRec; void ERAS; void wantedBlds;

@@ -3,12 +3,13 @@ import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { N, ERAS, JOBS, NJ, GOODS } from '../src/shared/data';
 import { S } from '../src/sim/state';
-import { tick, startWorld } from '../src/sim/sim';
+import { tick } from '../src/sim/sim';
+import { classicStart } from './seed';
 
 const png = PNG.sync.read(readFileSync(new URL('../public/earth/earth.png', import.meta.url)));
 for (let i = 0; i < N; i++) { const r = png.data[i * 4]; S.biome[i] = r & 15; S.river[i] = (r >> 4) & 3; S.elev[i] = png.data[i * 4 + 1]; S.res[i] = png.data[i * 4 + 2]; }
 const years = +(process.argv[2] ?? 2000), every = +(process.argv[3] ?? 250);
-startWorld(+(process.argv[4] ?? 12345), 0);
+classicStart(+(process.argv[4] ?? 12345));
 const t0 = Date.now(); let tl = Date.now();
 for (let y = 1; y <= years; y++) {
   tick(false);

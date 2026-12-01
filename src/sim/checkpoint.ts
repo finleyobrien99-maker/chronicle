@@ -23,6 +23,9 @@ export function restore(saved: Checkpoint) {
   S.ownDirty = true;
   S.builtDirty = [];
   for (let i = 0; i < S.bT.length; i++) if (S.bT[i] || lvl(i)) markDirty(i);
+  // repaint any land a god reshaped
+  S.terraDirty = [];
+  for (let i = 0; i < S.terraEdited.length; i++) if (S.terraEdited[i]) S.terraDirty.push(i);
   return saved.bookmarks;
 }
 async function database() {

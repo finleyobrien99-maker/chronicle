@@ -17,3 +17,6 @@ Rules of thumb:
   `G.bVer` bumps whenever building or road tiles change. Models are one unit per tile with +y up; place them with
   `frameAt()` from `height.ts` so they sit on the terrain. Add `?debug` to the URL to get `window.__chron`
   (`G`, `map`, `setSpeed`, `globe`) for headless screenshot checks.
+- The Earth starts empty. Tests seed people with `classicStart(seed)` from `tools/seed.ts`. God powers live in
+  `src/sim/god.ts`; terrain changes go through its `setTile()` so they are saved (`S.terraEdited`) and sent to the
+  main thread (`terra` in the worker frame), which repaints the flat map and rebuilds the 3D ground.

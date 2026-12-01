@@ -99,7 +99,7 @@ export function institutionsYear(s: Settlement, pol: Polity) {
     if (R() < .0012 * Math.min(4, houses / 80) * (1 - .7 * wells) * brick) greatFire(s, pol);
   }
 }
-function greatFire(s: Settlement, pol: Polity) {
+export function greatFire(s: Settlement, pol: Polity) {
   const p = P(), hs = s.blds.filter(i => S.bT[i] === Bd.HOUSE); if (!hs.length) return;
   const c = hs[Math.floor(R() * hs.length)], cx = c % W, cy = (c / W) | 0, r = 2 + Math.floor(R() * 3); let burnt = 0;
   for (const i of s.blds.slice()) { const t = S.bT[i]; if (!isCore(t) || t === Bd.WALL) continue; const dx = i % W - cx, dy = ((i / W) | 0) - cy; if (dx * dx + dy * dy <= r * r && R() < .75) { ruinAt(i); burnt++; } }

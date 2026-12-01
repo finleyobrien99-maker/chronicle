@@ -108,8 +108,8 @@ export const traitList = (mask: number) => TRAITS.filter((_, i) => mask & (1 << 
 
 // life events (stored compactly, rendered into a life story)
 export const enum Ev { BORN, MARRIED, CHILD, JOB, MOVED, FOUNDED, RULER, INVENTED, BATTLE, WOUNDED, DIED, MASTER, RICH, WIDOWED, PRODIGY, EXODUS, PROPHET, HEIR, DEPOSED, CAPTURED, SURVIVED_PLAGUE, FAMINE, INHERITED, APPRENTICE, CONVERTED, FRIEND, RIVAL, PATRON, CLIENT, MOURNED, KILLED, FLED, RECONCILED, USURPED, GUILDMASTER, BORROWED, REPAID, DEFAULTED, FUNDED, FIRE, LEVIED, RETURNED, DESERTED }
-export const DEATH_CAUSES = ['of old age', 'in childhood', 'of a fever', 'in childbirth', 'of hunger', 'of the plague', 'in battle', 'in a hunting accident', 'after a bad fall', 'of a winter sickness', 'of a wound that festered', 'of poison, some whisper', 'in an earthquake', 'peacefully in their sleep', 'at sea', 'of a weak heart', 'at the hands of a rival', 'in a great fire'];
-export const enum Dc { OLD, CHILD, FEVER, CHILDBIRTH, HUNGER, PLAGUE, BATTLE, HUNT, FALL, WINTER, WOUND, POISON, QUAKE, SLEEP, SEA, HEART, MURDER, FIRE }
+export const DEATH_CAUSES = ['of old age', 'in childhood', 'of a fever', 'in childbirth', 'of hunger', 'of the plague', 'in battle', 'in a hunting accident', 'after a bad fall', 'of a winter sickness', 'of a wound that festered', 'of poison, some whisper', 'in an earthquake', 'peacefully in their sleep', 'at sea', 'of a weak heart', 'at the hands of a rival', 'in a great fire', 'struck by lightning', 'swept away in a flood', 'when a rock fell from the sky', 'under the fire of a volcano', 'when the land sank beneath the sea'];
+export const enum Dc { OLD, CHILD, FEVER, CHILDBIRTH, HUNGER, PLAGUE, BATTLE, HUNT, FALL, WINTER, WOUND, POISON, QUAKE, SLEEP, SEA, HEART, MURDER, FIRE, LIGHTNING, FLOOD, METEOR, VOLCANO, DROWNED }
 
 // ---------- technology ----------
 export interface TechDef { id: string; n: string; c: number; r: string[]; inv: number; f?: (a: Agg) => number }
@@ -157,16 +157,38 @@ export const ERAS = ['Stone Age', 'Neolithic', 'Bronze Age', 'Iron Age', 'Classi
 export const ERASTEP = [['agriculture'], ['bronze'], ['iron'], ['philosophy', 'currency'], ['feudalism'], ['printing'], ['industry'], ['electricity', 'combustion'], ['computers']];
 
 // ---------- god actions ----------
-export const ACTS = [
-  { id: 'harvest', n: 'Bountiful harvest', d: 'Pick one of your settlements. Its farms, herds and wild food yield 60% more for 30 years.', t: 'own' },
-  { id: 'genius', n: 'Touch a soul', d: 'Pick one of your people. They become a prodigy: masters of their trade, and their people make discoveries faster for their whole life.', t: 'person' },
-  { id: 'prophet', n: 'Send a prophet', d: 'A prophet rises among your people: faster growth and no civil wars for 150 years.', t: 'none' },
-  { id: 'exodus', n: 'Exodus', d: 'Pick empty land. Families from your nearest settlement follow a leader there to found a new home.', t: 'land' },
-  { id: 'fury', n: 'Divine fury', d: 'Pick a foreign settlement. Your people go to war with its owners and fight half again as hard for 30 years.', t: 'foreign' },
-  { id: 'plague', n: 'Pestilence', d: 'Pick any settlement. Plague strikes it and can spread along trade roads, even to you.', t: 'any' },
-  { id: 'quake', n: 'Earthquake', d: 'Pick a spot. The ground shakes, toppling buildings and killing people for miles around.', t: 'land' },
-  { id: 'gold', n: 'Rain of gold', d: 'Pick one of your settlements. Its people are showered with wealth and its market with gold.', t: 'own' },
-] as const;
+// God powers. Sandbox: no limits, and they work on anyone.
+// t: what you click: land (any land), tile (land or sea), sett (a town), person, none. r: area radius in tiles.
+export interface Act { id: string; n: string; d: string; t: 'land' | 'tile' | 'sett' | 'person' | 'none'; g: string; r?: number; icon: string }
+export const ACT_GROUPS = ['People', 'Guide', 'Bless & curse', 'Nature', 'Disaster'];
+export const ACTS: Act[] = [
+  { id: 'spawn', g: 'People', icon: '👥', n: 'Drop people', d: 'Click open land to start a new people there, or click a town to add newcomers to it.', t: 'land' },
+  { id: 'hero', g: 'People', icon: '✨', n: 'Raise a hero', d: 'Click a person. They become a prodigy: a master of their trade, and their people discover things faster.', t: 'person' },
+  { id: 'smite', g: 'People', icon: '⚡', n: 'Lightning', d: 'Click a person to strike them dead.', t: 'person' },
+  { id: 'fertile', g: 'People', icon: '👶', n: 'Fertility', d: 'Click a town. Babies boom there for 30 years.', t: 'sett' },
+  { id: 'heal', g: 'People', icon: '💧', n: 'Healing', d: 'Click a town. The sick get better, plague ends and everyone is hardier.', t: 'sett' },
+  { id: 'prophet', g: 'Guide', icon: '📜', n: 'Send a prophet', d: 'Click a town. A prophet rises there with a new teaching. Their people grow faster and avoid civil war for 150 years.', t: 'sett' },
+  { id: 'inspire', g: 'Guide', icon: '💡', n: 'Spark of genius', d: 'Click a town. Its people work out their next discovery straight away.', t: 'sett' },
+  { id: 'war', g: 'Guide', icon: '⚔️', n: 'Stir up war', d: 'Click a town. Its nearest neighbours go to war against its people, fighting half again as hard.', t: 'sett' },
+  { id: 'peace', g: 'Guide', icon: '🕊️', n: 'Bring peace', d: 'Click a town. Its people make peace with everyone they are fighting.', t: 'sett' },
+  { id: 'exodus', g: 'Guide', icon: '🧭', n: 'Exodus', d: 'Click open land. Families from the nearest town follow a leader there to found a new home.', t: 'land' },
+  { id: 'madness', g: 'Guide', icon: '🌀', n: 'Madness', d: 'Click a person. They turn cruel and paranoid. If they rule, their people suffer for it.', t: 'person' },
+  { id: 'harvest', g: 'Bless & curse', icon: '🌾', n: 'Bumper harvest', d: 'Click a town. Its farms, herds and wild food yield 60% more for 30 years.', t: 'sett' },
+  { id: 'gold', g: 'Bless & curse', icon: '🪙', n: 'Rain of gold', d: 'Click a town. Its people are showered with wealth and its market with gold.', t: 'sett' },
+  { id: 'blight', g: 'Bless & curse', icon: '🥀', n: 'Blight', d: 'Click a town. Its crops and herds fail for 15 years and its food stores rot.', t: 'sett' },
+  { id: 'fire', g: 'Bless & curse', icon: '🔥', n: 'Great fire', d: 'Click a town. Fire tears through its buildings.', t: 'sett' },
+  { id: 'rain', g: 'Nature', icon: '🌧️', n: 'Rain', d: 'Click anywhere. Droughts end, harvests improve for 10 years and tired soil recovers.', t: 'tile', r: 10 },
+  { id: 'drought', g: 'Nature', icon: '☀️', n: 'Drought', d: 'Click anywhere. The rains fail there for 10 to 20 years.', t: 'tile', r: 14 },
+  { id: 'flood', g: 'Nature', icon: '🌊', n: 'Flood', d: 'Click land. Rivers and coasts burst: fields drown and homes wash away, but the soil is richer after.', t: 'land', r: 6 },
+  { id: 'forest', g: 'Nature', icon: '🌲', n: 'Grow forest', d: 'Click land. Woods spring up on open ground.', t: 'land', r: 4 },
+  { id: 'bloom', g: 'Nature', icon: '🌱', n: 'Green the land', d: 'Click land. Desert, scrub and frozen ground turn to grass.', t: 'land', r: 4 },
+  { id: 'raise', g: 'Nature', icon: '⛰️', n: 'Raise land', d: 'Click sea to make new land, or land to push up hills and mountains.', t: 'tile', r: 3 },
+  { id: 'sink', g: 'Nature', icon: '🏝️', n: 'Sink land', d: 'Click land. It sinks under the sea, taking anything built there with it.', t: 'land', r: 3 },
+  { id: 'meteor', g: 'Disaster', icon: '☄️', n: 'Meteor', d: 'Click anywhere. A rock from the sky flattens everything nearby and leaves a crater lake.', t: 'tile', r: 4 },
+  { id: 'quake', g: 'Disaster', icon: '🫨', n: 'Earthquake', d: 'Click land. The ground shakes, toppling buildings and killing people for miles around.', t: 'land', r: 7 },
+  { id: 'volcano', g: 'Disaster', icon: '🌋', n: 'Volcano', d: 'Click land. A mountain bursts up and buries the ground around it. The ash makes rich soil later.', t: 'land', r: 4 },
+  { id: 'plague', g: 'Disaster', icon: '🦠', n: 'Plague', d: 'Click a town. Plague breaks out and can spread along trade roads.', t: 'sett' },
+];
 
 // Historic-ish homelands for the first bands. [name, lon, lat]
 export const ORIGINS: [string, number, number][] = [
