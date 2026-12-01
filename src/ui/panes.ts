@@ -1,6 +1,7 @@
 // HTML for the sidebar panels. Everything from the simulation arrives as text with [[link]] tokens.
 import { ACTS, ACT_GROUPS, ERAS, Bd } from '../shared/data';
 import { G } from '../state';
+import { dateOf } from '../shared/time';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 export function tok(t: string) {
@@ -89,7 +90,7 @@ export function panePerson(p: any) {
 export function paneChron(filter: string) {
   const f = G.logs.filter(l => filter === 'all' ? l.imp >= 1 : filter === 'mine' ? l.p === G.player : l.imp >= 2).slice(-180).reverse();
   return `<button data-wars="-1">Wars and peace treaties</button><div class="filters"><button data-f="all" class="${filter === 'all' ? 'on' : ''}">Notable</button><button data-f="mine" class="${filter === 'mine' ? 'on' : ''}">My people</button><button data-f="big" class="${filter === 'big' ? 'on' : ''}">World-changing</button></div>
-  ${f.length ? `<ol class="log">${f.map(l => `<li class="${l.imp >= 2 ? 'big' : ''}"><span class="y">${yearStr(l.y)}</span><span>${capFirst(tok(l.t))}</span></li>`).join('')}</ol>` : '<p class="note">History hasn’t written anything here yet. Speed things up.</p>'}`;
+  ${f.length ? `<ol class="log">${f.map(l => `<li class="${l.imp >= 2 ? 'big' : ''}"><span class="y">${l.d !== undefined ? dateOf(l.d) + ' ' : ''}${yearStr(l.y)}</span><span>${capFirst(tok(l.t))}</span></li>`).join('')}</ol>` : '<p class="note">History hasn’t written anything here yet. Speed things up.</p>'}`;
 }
 export function paneNotables(pol: any, list: any) {
   if (!pol || !list) return '<p class="note">Loading…</p>';

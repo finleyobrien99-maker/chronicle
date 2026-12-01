@@ -11,7 +11,8 @@ import { settInfo, polityInfo, notablePeople, person, walkers, buildingInfo, pla
 
 import { restore, worldSlot } from './checkpoint';
 
-let yps = 25, acc = 0, last = performance.now(), lastFrame = 0, lastOwnSent = 0, logSent = 0, travSent = 0, ready = false, paused = false;
+// dps: simulated days per real second (from real time up to as fast as it goes)
+let dps = 0, acc = 0, last = performance.now(), lastFrame = 0, lastOwnSent = 0, logSent = 0, travSent = 0, ready = false, paused = false;
 const post = (m: any, t?: Transferable[]) => (self as unknown as Worker).postMessage(m, t ?? []);
 
 function frame(force = false) {
@@ -28,15 +29,16 @@ function frame(force = false) {
   // land a god reshaped: [tile, biome, elevation, river] for each
   const td = S.terraDirty; S.terraDirty = []; const terra = new Int32Array(td.length * 4);
   td.forEach((i, k) => { terra[k * 4] = i; terra[k * 4 + 1] = S.biome[i]; terra[k * 4 + 2] = S.elev[i]; terra[k * 4 + 3] = S.river[i]; });
-  post({ type: 'frame', war:warMap(),year: S.year, player: S.player, people, born: S.born, died: S.died, setts, pols, droughts:S.droughts, di, dt, de, dl, own, terra, logs: newLogs, trav, yps: paused ? 0 : yps, me: playerView() },
+  post({ type: 'frame', war:warMap(),year: S.year, player: S.player, people, born: S.born, died: S.died, setts, pols, droughts:S.droughts, di, dt, de, dl, own, terra, logs: newLogs, trav, day: S.day, dps: paused ? 0 : dps, me: playerView() },
     [di.buffer, dt.buffer, de.buffer, dl.buffer, terra.buffer, ...(own ? [own.buffer] : [])]);
 }
 function loop() {
   if (!ready) return; const now = performance.now(); const dt = Math.min(.25, (now - last) / 1000); last = now;
-  if (!paused && yps > 0) {
-    acc += dt * yps; const start = performance.now(); const visual = yps <= 30;
-    while (acc >= 1 && performance.now() - start < 40) { tick(visual); acc -= 1; }
-    if (acc > 3) acc = 3;
+  if (!paused && dps > 0) {
+    // the calendar runs smoothly; the world itself is worked out once a year, at New Year
+    S.day += dt * dps; const start = performance.now(), visual = dps <= 30 * 365;
+    while (S.day >= 365 && performance.now() - start < 40) { S.day -= 365; tick(visual); }
+    if (S.day > 365 * 3) S.day = 365 * 3; // can't keep up: let the backlog go
   }
   frame(); setTimeout(loop, 8);
 }
@@ -59,7 +61,7 @@ self.onmessage = (e: MessageEvent) => {
       S.biome.set(m.biome); S.elev.set(m.elev); S.river.set(m.river); S.res.set(m.res);
       startWorld(m.seed); ready = true; frame(true); last = performance.now(); loop(); break;
     }
-    case 'speed': yps = m.yps; paused = m.yps === 0; break;
+    case 'speed': dps = m.dps; paused = m.dps === 0; break;
     case 'god': { const r = godAct(m.id, m.tile, m.uid, m.size); if (S.needOwn) recomputeOwn(); post({ type: 'reply', qid: m.qid, data: r }); frame(true); break; }
     case 'adopt': S.player = m.id; S.ownDirty = true; frame(true); break;
     case 'q': {

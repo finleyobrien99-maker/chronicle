@@ -37,7 +37,7 @@ once a real day.
 
 ## Playing this version
 
-Select **Create the world** to start with an empty Earth. Pick **Drop people** in the Powers tab, choose 10, 100 or 1,000, and click land: each drop becomes a new people (drop on a town to add newcomers to it). Every other god power is in the same tab, with no limits, and works on anyone: heroes, lightning, prophets, war and peace, harvests and blight, rain, drought, floods, forests, raising and sinking land, meteors, earthquakes, volcanoes and plague. Select **3D Earth** to orbit the planet. **My people** takes you to the capital of the people you follow (click a town and choose **Watch over this people** to switch). Zoom in to inspect individual residents and buildings, use **Atlas** to find a settlement, or open **Timeline** to revisit a recorded year. **Save** writes a checkpoint in this browser. Reload and select **Resume saved world** to continue.
+Select **Create the world** to start with an empty Earth. Pick **Drop people** in the Powers tab, choose 10, 100 or 1,000, and click land: each drop becomes a new people (drop on a town to add newcomers to it). Every other god power is in the same tab, with no limits, and works on anyone: heroes, lightning, prophets, war and peace, harvests and blight, rain, drought, floods, forests, raising and sinking land, meteors, earthquakes, volcanoes and plague. Time runs on a real calendar: **1×** is real life (a second is a second), then a minute, an hour, a day, a month, a year or ten years a second, or **Max** (number keys 1–8 pick them, space pauses). At slow speeds people keep a daily round by the local sun (asleep at night, walking to work, home again), travellers move at road speeds, armies march across the year, news of the year's events arrives through it, and the globe and flat map show day and night. Select **3D Earth** to orbit the planet. **My people** takes you to the capital of the people you follow (click a town and choose **Watch over this people** to switch). Zoom in to inspect individual residents and buildings, use **Atlas** to find a settlement, or open **Timeline** to revisit a recorded year. **Save** writes a checkpoint in this browser. Reload and select **Resume saved world** to continue.
 
 For a single-file edition, run `node tools/portable.mjs Chronicle.html` after installing dependencies. Open the resulting HTML file in Chrome or Edge. The worker, terrain and both renderers are embedded.
 
@@ -76,6 +76,7 @@ Only needed if you change `tools/build_earth.py`. Put these in `tools/earthsrc/`
   - `institutions.ts` guilds, moneylenders and debt, benefactors who pay for public works, wells and great fires
   - `god.ts` every god power, including dropping people and reshaping the land
   - `trade.ts`, `tiles.ts`, `query.ts`, `worker.ts`
+- `src/shared/time.ts` the calendar, speeds, daily routines and the sun's position, shared by the worker and both maps
 - `src/render/map.ts` draws the world with Canvas 2D: terrain, territories, buildings, roads, rivers, walking people.
 - `src/render3d/` the 3D Earth (three.js): `height.ts` the land's shape, lakes and rivers; `terrain.ts` the surface
   patches and the one shader that paints land, sea, fields, yards and roads; `models.ts` low-poly buildings, trees,

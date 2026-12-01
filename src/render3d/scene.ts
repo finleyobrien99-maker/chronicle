@@ -13,6 +13,8 @@ import { Flora } from './flora';
 import { campaignStandard, boatModel, personModel, tentModel, buildingModel, sheepModel, wallSegment } from './models';
 import { TILE, frameAt, hash01, heightAt, surfacePoint } from './height';
 import { Traffic } from './traffic';
+import { subsolar } from '../shared/time';
+import { nowDay } from '../state';
 import { LocalPeople, type WalkerQuery } from './people';
 
 const buildingBudget = 7000;
@@ -88,6 +90,8 @@ export class Globe {
   quality: 'high' | 'low' = 'high';
   aimR = 0;
   private shakeT = -1e9;
+  private realSun = false;
+  daylight = 1;
   shake() { this.shakeT = performance.now(); }
   /** A god reshaped land: repaint and rebuild it, and redo trees and buildings there. */
   terrainChanged(tiles: number[]) { this.terrain.terrainChanged(tiles); this.flora.reset(); this.builtKey = ''; this.refreshed = -Infinity; }
@@ -228,6 +232,7 @@ export class Globe {
     for(const b of scene?.battles??[])batch.push(models.scar,frameAt(b.tile%W,Math.floor(b.tile/W),m,.45,0,.000012,.035),1,this.forceTint.setHex(0x543527));
     batch.end();
   }
+  focusTile() { return this.focus(); }
   private focus() {
     const cam = this.camera;
     return [((((cam.longitude * 180) / Math.PI + 180) / DEG) % W + W) % W, (LAT_N - (cam.latitude * 180) / Math.PI) / DEG];
@@ -344,7 +349,17 @@ export class Globe {
     const right = new Vector3(1, 0, 0).applyQuaternion(cam.view.quaternion);
     const toCam = cam.view.position.clone().sub(F); toCam.addScaledVector(up, -toCam.dot(up));
     if (toCam.lengthSq() > 1e-12) toCam.normalize();
-    this.sunDir.copy(up).multiplyScalar(.82).addScaledVector(right, -.5).addScaledVector(toCam, .3).normalize();
+    if (this.realSun) {
+      // watching slowly: the real sun, so the day turns and the seasons tilt
+      const [lon, lat] = subsolar(nowDay());
+      normalAt((lon + 180) / DEG, (LAT_N - lat) / DEG, this.sunDir);
+    } else this.sunDir.copy(up).multiplyScalar(.82).addScaledVector(right, -.5).addScaledVector(toCam, .3).normalize();
+    // how much daylight there is where you're looking (1 at full day, 0 at night)
+    const elev = this.sunDir.dot(up); this.daylight = this.realSun ? Math.min(1, Math.max(0, (elev + .1) / .35)) : 1;
+    const dawn = this.realSun ? Math.min(1, Math.max(0, elev / .25)) : 1;
+    this.sun.color.setRGB(1, .72 + .23 * dawn, .5 + .36 * dawn);
+    this.hemi.intensity = .2 + .85 * this.daylight;
+    this.hemi.color.setRGB(.55 + .26 * this.daylight, .62 + .27 * this.daylight, .85 + .15 * this.daylight);
     const D = Math.max(.03, cam.distance * 2.5), S = Math.min(.16, Math.max(.012, cam.distance * 1.25));
     this.sun.position.copy(F).addScaledVector(this.sunDir, D);
     this.sun.target.position.copy(F);
@@ -390,10 +405,14 @@ export class Globe {
     if (dist < .45) { this.fog.near = dist * 2.4; this.fog.far = dist * 11; } else { this.fog.near = 1e4; this.fog.far = 2e4; }
     uniforms.uRim.value = Math.min(.85, Math.max(0, (dist - .15) / .8));
     uniforms.uTime.value = now / 1000;
+    this.realSun = !this.history && G.night;
     this.light();
+    // night: darker sky and haze near the ground, a softer rim from orbit
+    if (this.realSun) { this.renderer.setClearColor(SPACE.clone().lerp(SKY.clone().multiplyScalar(.15 + .85 * this.daylight), close * .9)); this.fog.color.setRGB(.62 * (.15 + .85 * this.daylight), .76 * (.15 + .85 * this.daylight), .87 * (.2 + .8 * this.daylight)); uniforms.uRim.value *= .35 + .65 * this.daylight; }
+    else this.fog.color.setHex(0x9fc1df);
     this.sky.update(now / 1000, this.sunDir, dist, view.position, view.far);
     this.traffic.visible = !this.history;
-    this.traffic.update(delta, dist);
+    this.traffic.update(delta, dist, G.dps);
     this.markers.visible = !!this.history || dist >= 0.16;
     this.target.scale.setScalar(this.aimR ? this.aimR / .62 : Math.max(1, dist / .035));
     const [cx, cy] = this.focus();

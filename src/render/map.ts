@@ -1,6 +1,9 @@
 // Draws the world: real Earth terrain, territories, towns that grow tile by tile, roads, people walking.
+import { nowDay } from '../state';
+import { walkerAt, localHour, subsolar, type Spot } from '../shared/time';
 import { W, H, N, BIOME_COL, Bd, BLD_PX, HOUSE_PX, ROAD_PX, JOBS, isWater, Bi } from '../shared/data';
 import { G, type Walker } from '../state';
+const spot: Spot = { x: 0, y: 0, state: 0, dx: 0, dy: 0 };
 
 const S2 = 2; // base map pixels per tile
 const DX = [1, -1, 0, 0, 1, 1, -1, -1], DY = [0, 0, 1, -1, 1, -1, 1, -1];
@@ -95,6 +98,7 @@ export class MapView {
     const x0 = Math.max(0, Math.floor(cam.x)), y0 = Math.max(0, Math.floor(cam.y)), x1 = Math.min(W - 1, Math.ceil(cam.x + this.cw / z)), y1 = Math.min(H - 1, Math.ceil(cam.y + this.ch / z));
     if (z < 6) { if (this.builtDirty) { this.built.getContext('2d')!.putImageData(this.builtImg, 0, 0); this.builtDirty = false; } ctx.drawImage(this.built, ox, oy, W * z, H * z); }
     else this.sprites(x0, y0, x1, y1);
+    if (G.night) this.drawNight(ox, oy, z, now);
     this.drawWalkers(now);
     this.drawTravellers(now);
     this.labels();
@@ -146,14 +150,35 @@ export class MapView {
     ctx.lineCap = 'round'; for (let l = 1; l <= 4; l++) { ctx.strokeStyle = rgb(ROAD_PX[l]!); ctx.lineWidth = z * (l === 1 ? .12 : l === 2 ? .2 : l === 3 ? .26 : .34); ctx.stroke(paths[l]!); }
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = y * W + x, t = G.bT[i]; if (t) drawB(ctx, t, G.bE[i], G.own[i], ox + x * z, oy + y * z, z, i); }
   }
+  // the night side of the Earth, when you're watching at a day a second or slower
+  private nightCv = document.createElement('canvas'); private nightDay = -1; private nightAt = 0;
+  drawNight(ox: number, oy: number, z: number, now: number) {
+    const day = nowDay(), NW = W / 8, NH = Math.ceil(H / 8);
+    if (Math.abs(day - this.nightDay) > 1 / 720 || now - this.nightAt > 2000) {
+      this.nightDay = day; this.nightAt = now;
+      const cv = this.nightCv; if (cv.width !== NW) { cv.width = NW; cv.height = NH; }
+      const nx = cv.getContext('2d')!, img = nx.createImageData(NW, NH), d = img.data, [slon, slat] = subsolar(day), rad = Math.PI / 180;
+      const sd = Math.sin(slat * rad), cd = Math.cos(slat * rad);
+      for (let y = 0; y < NH; y++) {
+        const lat = (78 - (y + .5) * 8 * 360 / W) * rad, sl = Math.sin(lat), cl = Math.cos(lat);
+        for (let x = 0; x < NW; x++) {
+          const lon = ((x + .5) * 8 * 360 / W - 180) * rad, e = sl * sd + cl * cd * Math.cos(lon - slon * rad), o = (y * NW + x) * 4;
+          d[o] = 6; d[o + 1] = 12; d[o + 2] = 34; d[o + 3] = Math.max(0, Math.min(.66, (.08 - e) * 3.2)) * 255;
+        }
+      }
+      nx.putImageData(img, 0, 0);
+    }
+    const ctx = this.ctx; ctx.imageSmoothingEnabled = true; ctx.drawImage(this.nightCv, ox, oy, W * z, H * z); ctx.imageSmoothingEnabled = false;
+  }
   drawWalkers(now: number) {
-    if (!this.walkers.length) return; const { ctx, cam } = this, z = cam.z, ox = -cam.x * z, oy = -cam.y * z; const day = (now / 9000) % 1;
+    if (!this.walkers.length) return; const { ctx, cam } = this, z = cam.z, ox = -cam.x * z, oy = -cam.y * z;
+    // everyone keeps their own daily round by the local sun: asleep at night, walking to work, home again
+    const day = nowDay(), blur = G.dps > 2;
     const r = Math.max(2.2, z * .15);
     for (const w of this.walkers) {
-      // morning: walk to work; day: at work; evening: walk home; night: home
-      const ph = (day + w.off) % 1; const t = ph < .15 ? ph / .15 : ph < .55 ? 1 : ph < .7 ? 1 - (ph - .55) / .15 : 0;
-      const hx = w.home % W + .5 + w.jx, hy = ((w.home / W) | 0) + .5 + w.jy, wx = w.work % W + .5 + w.kx, wy = ((w.work / W) | 0) + .5 + w.ky;
-      const X = ox + (hx + (wx - hx) * t) * z, Y = oy + (hy + (wy - hy) * t) * z; w.sx = X; w.sy = Y;
+      const at = walkerAt(w.uid, w.home, w.work, blur ? 12 : localHour(day, w.home % W), w.age < 15, spot);
+      if (!at.state) { w.sx = w.sy = -99; continue; }
+      const X = ox + at.x * z, Y = oy + at.y * z; w.sx = X; w.sy = Y;
       if (X < -5 || Y < -5 || X > this.cw + 5 || Y > this.ch + 5) continue;
       const sz = w.age < 15 ? r * .7 : r; ctx.fillStyle = 'rgba(10,20,20,.7)'; ctx.beginPath(); ctx.arc(X, Y + sz * .3, sz * 1.25, 0, 7); ctx.fill();
       ctx.fillStyle = JOBS[w.job].col; ctx.beginPath(); ctx.arc(X, Y, sz, 0, 7); ctx.fill();
@@ -162,8 +187,11 @@ export class MapView {
   }
   drawTravellers(now: number) {
     const { ctx, cam } = this, z = cam.z, ox = -cam.x * z, oy = -cam.y * z; const dt = Math.min(.1, (now - (this as any).lt || 0) / 1000); (this as any).lt = now;
-    G.trav = G.trav.filter(t => (t.p += t.dir * t.sp * dt) >= 0 && t.p <= t.path.length - 1);
+    // real travel speeds (tiles a day), but never so fast that a journey is over before you can see it
+    const days = dt * G.dps;
+    G.trav = G.trav.filter(t => { if (t.wait > 0) { t.wait -= days; return true; } t.p += t.dir * Math.min(days * t.sp, dt * t.path.length / 1.5); return t.p >= 0 && t.p <= t.path.length - 1; });
     for (const t of G.trav) {
+      if (t.wait > 0) continue;
       const k = Math.floor(t.p), a = t.path[k], b = t.path[Math.min(k + 1, t.path.length - 1)], f = t.p - k;
       const X = ox + ((a % W) + ((b % W) - (a % W)) * f + .5) * z, Y = oy + (((a / W) | 0) + (((b / W) | 0) - ((a / W) | 0)) * f + .5) * z; if (X < -5 || Y < -5 || X > this.cw + 5 || Y > this.ch + 5) continue;
       const r = Math.max(1.6, z * (t.kind === 'army' ? .3 : .2)); ctx.fillStyle = '#1a1310'; ctx.beginPath(); ctx.arc(X, Y, r + 1, 0, 7); ctx.fill();

@@ -12,6 +12,7 @@ import { newRoutes, tradeYear } from './trade';
 import { occupationYear } from './aftermath';
 import { armyYear } from './war';
 import { recordHistory } from './history';
+import { START_DAY } from '../shared/time';
 import { communityYear } from './community';
 import { institutionsYear, closedTo } from './institutions';
 import { bondsYear, prestigePull, danger, belongsHere, bondsOf, needs } from './bonds';
@@ -265,7 +266,7 @@ export function tick(visual: boolean) {
 // ---------- a fresh world ----------
 // The Earth starts empty: people only appear where a god drops them.
 export function startWorld(seed: number) {
-  S.seed = seed; seedRng(seed); S.year = START_YEAR; deriveTerrain();
+  S.seed = seed; seedRng(seed); S.year = START_YEAR; S.day = START_DAY; deriveTerrain();
   S.player = -1; rebuildGrid(); recomputeOwn(); recordHistory();
 }
 setDeathHook(uid => { for (const pol of S.pols) if (pol.alive && pol.ruler === uid) { succeed(pol, uid); break; } });

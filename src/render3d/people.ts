@@ -12,7 +12,10 @@ import {
 } from 'three';
 import { W, JOBS } from '../shared/data';
 import { frameAt } from './height';
+import { walkerAt, localHour, type Spot } from '../shared/time';
+import { G, nowDay } from '../state';
 import { personModel } from './models';
+const spot: Spot = { x: 0, y: 0, state: 0, dx: 0, dy: 0 };
 
 const limit = 1600;
 export type WalkerQuery = (x: number, y: number, extent: number) => Promise<number[]>;
@@ -60,24 +63,20 @@ export class LocalPeople {
           this.pending = false;
         });
     }
-    const seen = new Set<number>();
+    const seen = new Set<number>(), day = nowDay(), blur = G.dps > 2;
     for (let k = 0; k < this.rows.length && seen.size < limit; k += 6) {
       const uid = this.rows[k],
         home = this.rows[k + 1],
         work = this.rows[k + 2],
         job = this.rows[k + 3];
       if (seen.has(uid) || home < 0 || work < 0) continue;
-      // walk to work and home again, pausing at each end
-      const phase = now * 0.00045 + (uid % 97) * 0.37, cyc = phase % 2, leg = cyc < 1 ? cyc : 2 - cyc;
-      const t = Math.min(1, Math.max(0, (leg - .15) / .7)), moving = t > 0 && t < 1;
-      const ox = ((uid * 13) % 11) / 20 - .25, oy = ((uid * 7) % 11) / 20 - .25;
-      const hx = (home % W) + .5 + ox, hy = Math.floor(home / W) + .5 + oy;
-      let wx = (work % W) + .5 + oy * .6, wy = Math.floor(work / W) + .5 + ox * .6;
-      if (wx - hx > W / 2) wx -= W; else if (hx - wx > W / 2) wx += W;
-      const px = hx + (wx - hx) * t, py = hy + (wy - hy) * t;
+      // everyone keeps their own daily round by the local sun: asleep at night, walking to work, home again
+      const at = walkerAt(uid, home, work, blur ? 12 : localHour(day, home % W), this.rows[k + 4] < 15, spot);
+      if (!at.state) continue;
+      const px = at.x, py = at.y;
       if (Math.abs(px - x) > 38 || Math.abs(py - y) > 38) continue;
-      const dir = cyc < 1 ? 1 : -1, heading = Math.atan2((wx - hx) * dir, (wy - hy) * dir);
-      const bob = moving ? Math.abs(Math.sin(now * 0.012 + uid)) * 0.000012 : 0;
+      const heading = at.state === 2 ? Math.atan2(at.dx, at.dy) : (uid % 628) / 100;
+      const bob = at.state === 2 ? Math.abs(Math.sin(now * 0.012 + uid)) * 0.000012 : 0;
       frameAt(px, py, this.m, 1, heading, bob);
       const idx = seen.size;
       seen.add(uid);

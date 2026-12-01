@@ -1,6 +1,7 @@
 import './ui/style.css';
 import { W, H, N, ACTS, BIOME_NAME, BLD_NAME, RES_NAMES, JOBS, Bd, type Act } from './shared/data';
-import { G, type Walker } from './state';
+import { G, nowDay, type Walker, type LogEntry } from './state';
+import { SPEED_DPS, SPEED_LABEL, SPEED_TITLE, DEFAULT_SPEED, TRAVEL_TILES_PER_DAY, clockText, localHour } from './shared/time';
 import { MapView } from './render/map';
 import { campaignPane } from './ui/warpanes';
 import { paneAtlas, atlasResults, paneJournal, panePowers, paneSett, panePerson, paneChron, paneNotables, paneBuilding, startScreen, yearStr, fmt, tok } from './ui/panes';
@@ -99,7 +100,9 @@ worker.onmessage = e => {
   if (m.type === 'reply') { const f = waiting.get(m.qid); waiting.delete(m.qid); f?.(m.data); return; }
   if (m.type !== 'frame') return;
   G.war=m.war;
-  G.year = m.year; G.player = m.player; G.people = m.people; G.born = m.born; G.died = m.died; G.me = m.me; G.yps = m.yps;
+  G.year = m.year; G.player = m.player; G.people = m.people; G.born = m.born; G.died = m.died; G.me = m.me;
+  const newYear = m.year !== G.year;
+  G.year = m.year; G.day = m.day; G.dps = m.dps; G.dayAt = performance.now();
   G.pols = []; for (const p of m.pols) { G.pols[p.id] = p; G.polCol[p.id] = p.col; }
   G.droughts=m.droughts;
   G.setts.clear(); for (const [id, x, y, pop, p, camp, name,culture,belief,plague] of m.setts) G.setts.set(id, { id, x, y, pop, p, camp: !!camp, name,culture,belief,plague });
@@ -114,12 +117,50 @@ worker.onmessage = e => {
   }
   if (m.own) { G.own = m.own; map.terrDirty = true; }
   if(globeActive)globe?.traffic.accept(m.trav);
-  for (const t of m.trav) { const back = t.kind === 'caravan' && Math.random() < .5; G.trav.push({ path: t.path, p: back ? t.path.length - 1 : 0, dir: back ? -1 : 1, sp: t.kind === 'army' ? 9 : t.kind === 'settlers' ? 5 : 4, kind: t.kind, col: t.col }); }
+  // at slow speeds the year's journeys set out on different days rather than all at New Year
+  const slow = G.dps > 0 && G.dps <= 31;
+  for (const t of m.trav) { const back = t.kind === 'caravan' && Math.random() < .5; G.trav.push({ path: t.path, p: back ? t.path.length - 1 : 0, dir: back ? -1 : 1, sp: TRAVEL_TILES_PER_DAY[t.kind] ?? 1, kind: t.kind, col: t.col, wait: slow ? Math.random() * (365 - G.day) : 0 }); }
   if (G.trav.length > 400) G.trav.splice(0, G.trav.length - 400);
-  if (m.logs.length) { G.logs.push(...m.logs); if (G.logs.length > 4000) G.logs.splice(0, 1000); for (const l of m.logs) if (l.p === G.player && l.imp >= 1 && G.started) toast(l.t); chronDirty = true; }
-  $('#yr').textContent = yearStr(G.year);
+  if (m.logs.length) {
+    // news of the year's events reaches you through the year when you're watching slowly
+    if (newYear && slow) { releaseNews(true); for (const l of m.logs as LogEntry[]) pendingNews.push({ l, at: G.day + Math.random() * (365 - G.day) }); pendingNews.sort((a, b) => a.at - b.at); }
+    else for (const l of m.logs as LogEntry[]) publish(l, slow ? G.day : undefined);
+  }
+  if (!slow) releaseNews(true); else releaseNews();
+  glideArmies();
+  showClock();
   $('#wstat').textContent = `${G.pols.filter(p => p?.alive).length} peoples · ${fmt(G.people)} people alive`;
 };
+
+// ---------- the calendar ----------
+const pendingNews: { l: LogEntry; at: number }[] = [];
+function publish(l: LogEntry, day?: number) {
+  if (day !== undefined) l.d = day;
+  G.logs.push(l); if (G.logs.length > 4000) G.logs.splice(0, 1000);
+  if (l.p === G.player && l.imp >= 1 && G.started) toast(l.t);
+  chronDirty = true;
+}
+function releaseNews(all = false) {
+  const d = nowDay();
+  while (pendingNews.length && (all || pendingNews[0].at <= d)) { const n = pendingNews.shift()!; publish(n.l, all && n.at > d ? undefined : n.at); }
+}
+function viewColumn() { return globeActive && globe ? globe.focusTile()[0] : map.cam.x + map.cw / 2 / map.cam.z; }
+function showClock() { const d = nowDay(); $('#yr').textContent = clockText(G.year, d, G.dps, localHour(d, viewColumn())); }
+// armies are moved once a year; at slow speeds they march smoothly between those positions
+const armyGlide = new Map<number, { fx: number; fy: number; tx: number; ty: number; at: number }>();
+const yearDay = () => G.year * 365 + nowDay();
+function glideArmies() {
+  const now = yearDay(), fast = G.dps > 1000, seen = new Set<number>();
+  for (const a of G.war?.armies ?? []) {
+    seen.add(a.id);
+    let g = armyGlide.get(a.id);
+    if (!g) { g = { fx: a.x, fy: a.y, tx: a.x, ty: a.y, at: now }; armyGlide.set(a.id, g); }
+    else if (g.tx !== a.x || g.ty !== a.y) { const t = Math.min(1, (now - g.at) / 300); g.fx += (g.tx - g.fx) * t; g.fy += (g.ty - g.fy) * t; g.tx = a.x; g.ty = a.y; g.at = now; }
+    const t = fast ? 1 : Math.min(1, Math.max(0, (now - g.at) / 300));
+    a.x = g.fx + (g.tx - g.fx) * t; a.y = g.fy + (g.ty - g.fy) * t;
+  }
+  for (const id of armyGlide.keys()) if (!seen.has(id)) armyGlide.delete(id);
+}
 
 // ---------- sidebar ----------
 let tab = 'you', filter = 'all', chronDirty = true, paneData: any = null, lastPane = 0, notablesFor = -1, notablesData: any = null;
@@ -222,7 +263,7 @@ async function doAct(id: string, tile: number, uid: number) {
   if (['quake', 'meteor', 'volcano'].includes(id)) { map.shakeT = performance.now(); globe?.shake(); }
   if (id === 'spawn' && firstDrop) {
     firstDrop = false;
-    if (!speed) { setSpeed(2); setTimeout(() => toast('Time is running. Keep dropping people wherever you like, or pick another power.'), 4600); }
+    if (!speed) { setSpeed(DEFAULT_SPEED); setTimeout(() => toast('Time is running at a year a second. Use the speed buttons to slow right down to real life, or speed through the ages.'), 4600); }
   }
   if (id === 'hero' && uid) openPerson(uid); else refresh(true);
 }
@@ -257,10 +298,10 @@ map.onWalkersWanted = async (x0, y0, x1, y1) => {
 };
 
 // ---------- top bar ----------
-let speed = 2, resumeSpeed = 2;
-const SPEEDS = [0, 2, 10, 40, 150];
+let speed = 0, resumeSpeed = DEFAULT_SPEED;
+$('#speed').innerHTML = SPEED_LABEL.map((n, i) => `<button data-sp="${i}" title="${SPEED_TITLE[i]}">${n}</button>`).join('');
 $('#speed').onclick = e => { const b = (e.target as HTMLElement).closest('[data-sp]') as HTMLElement | null; if (b) setSpeed(+b.dataset.sp!); };
-function setSpeed(i: number) { if(i && globe?.history)closeHistory(); speed = i; if (i) resumeSpeed = i; worker.postMessage({ type: 'speed', yps: SPEEDS[i] }); document.querySelectorAll('#speed button').forEach(b => b.classList.toggle('on', +(b as HTMLElement).dataset.sp! === i)); }
+function setSpeed(i: number) { if(i && globe?.history)closeHistory(); speed = i; if (i) resumeSpeed = i; G.day = nowDay(); G.dayAt = performance.now(); G.dps = SPEED_DPS[i]; if (i) G.night = SPEED_DPS[i] <= 1.01; worker.postMessage({ type: 'speed', dps: SPEED_DPS[i] }); document.querySelectorAll('#speed button').forEach(b => b.classList.toggle('on', +(b as HTMLElement).dataset.sp! === i)); }
 $('#zin').onclick = () => globeActive ? globe?.camera.zoom(1.6) : map.zoomAt(1.6, map.cw / 2, map.ch / 2); $('#zout').onclick = () => globeActive ? globe?.camera.zoom(1 / 1.6) : map.zoomAt(1 / 1.6, map.cw / 2, map.ch / 2);
 $('#home').onclick = () => { const s = G.setts.get(G.pols[G.player]?.capital ?? -1); if (s) focusPlace(s.x, s.y, Math.max(map.cam.z, 8)); };
 $('#saveWorld').onclick = async () => {
@@ -271,12 +312,12 @@ $('#saveWorld').onclick = async () => {
   } finally { button.disabled=false; }
 };
 $('#newWorld').onclick = () => { if (!G.started || confirm('Leave this world? Progress since your last save will be lost.')) location.reload(); };
-addEventListener('keydown', e => { if (e.key === 'Escape') endAim(); if (e.key === ' ' && e.target === document.body) { e.preventDefault(); setSpeed(speed ? 0 : resumeSpeed); } });
+addEventListener('keydown', e => { if (e.key === 'Escape') endAim(); if (/^[1-8]$/.test(e.key) && e.target === document.body && G.started) setSpeed(+e.key); if (e.key === ' ' && e.target === document.body) { e.preventDefault(); setSpeed(speed ? 0 : resumeSpeed); } });
 let toastT = 0; function toast(t: string) { const el = $('#toast'); el.innerHTML = tok(t); el.classList.add('show'); clearTimeout(toastT); toastT = window.setTimeout(() => el.classList.remove('show'), 4500); }
 $('#toast').addEventListener('click', linkClick);
 
 // ---------- start ----------
-function frame(now: number) { if (globeActive) globe?.draw(now); else map.draw(now); if (G.started && tab !== 'chron') refresh(); else if (G.started && chronDirty) refresh(); requestAnimationFrame(frame); }
+function frame(now: number) { if (globeActive) globe?.draw(now); else map.draw(now); if (G.started && G.dps > 0 && G.dps < 1) showClock(); if (G.started && tab !== 'chron') refresh(); else if (G.started && chronDirty) refresh(); requestAnimationFrame(frame); }
 async function boot() {
   await loadEarth(); requestAnimationFrame(frame);
   const o = $('#intro'); o.innerHTML = startScreen(); o.hidden = false; $('#wstat').textContent = 'An empty Earth';

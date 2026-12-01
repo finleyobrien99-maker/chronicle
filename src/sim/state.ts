@@ -108,6 +108,8 @@ export const S = {
   armies:[] as import('./war').Army[], nextArmy:1,
   history: [] as import('../shared/history').HistoricalFrame[],
   seed: 1, year: 0, player: -1,
+  // days into the current year (the fraction is the time of day, UTC); the simulation itself steps once a year
+  day: 79 + 8 / 24,
   // terrain (filled from the Earth map)
   biome: new Uint8Array(N), elev: new Uint8Array(N), river: new Uint8Array(N), res: new Uint8Array(N), fert: new Float32Array(N), radj: new Uint8Array(N), coast: new Uint8Array(N),
   // dynamic map layers
