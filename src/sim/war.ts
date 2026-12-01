@@ -1,3 +1,4 @@
+import { beginSiege,endSiege,siegeYear,takeTown } from './siege';
 import { settleBattle,freeCaptives } from './battle';
 import { Bd, B_MOVE, Dc, Ev, Gd, Jb, R_HORSE, W } from '../shared/data';
 import { S, F_GENERAL, F_VETERAN, key, log, sHist, sTok, type Polity, type Settlement } from './state';
@@ -9,7 +10,7 @@ export interface Army {
   id:number; polity:number; commander:number; soldiers:number[]; home:number;
   x:number; y:number; path:number[]; step:number; goal:number; supply:number;
   morale:number; strength:number; status:'mustering'|'marching'|'besieging'|'fighting'|'returning'|'disbanded';
-  opponent:number; foughtYear:number; war:number; raised:number; veterans:boolean; loot:number; equipment:number;
+  relief:boolean; siege:number; opponent:number; foughtYear:number; war:number; raised:number; veterans:boolean; loot:number; equipment:number;
 }
 
 function drawFood(s:Settlement, amount:number){
@@ -24,11 +25,12 @@ export function muster(pol:Polity,enemy:Polity){
   const war=key(pol.id,enemy.id), p=S.ppl;
   if(S.armies.some(a=>a.war===war && a.polity===pol.id && a.status!=='disbanded'))return;
   const record=S.wars[S.rels.get(war)?.current??-1];
+  const relief=pol.list.find(t=>t.siege>=0 && S.sieges[t.siege]?.war===record?.id);
   let home:Settlement|undefined,target:Settlement|undefined,closest=Infinity;
   for(const s of pol.list){
-    if(!s.alive || s.polity!==pol.id || s.adults<4)continue;
-    for(const t of enemy.list){
-      if(!t.alive || t.polity!==enemy.id)continue;
+    if(!s.alive || s.siege>=0 || s.polity!==pol.id || s.adults<4)continue;
+    for(const t of relief?[relief]:enemy.list){
+      if(!t.alive || (!relief && t.polity!==enemy.id))continue;
       let distance=(s.x-t.x)**2+(s.y-t.y)**2;
       if(record?.attacker===pol.id && t.id===record.target && record.aim!=='raid')distance*=.25;
       if(distance<closest){home=s;target=t;closest=distance;}
@@ -55,12 +57,14 @@ export function muster(pol:Polity,enemy:Polity){
   home.stock[Gd.WEAPONS]-=weapons;
   const supply=drawFood(home,slots.length*2.5);
   home.price[Gd.GRAIN]*=1+Math.min(.12,supply/Math.max(1,home.pop)*.2);
-  const a:Army={id,polity:pol.id,commander:p.uid[commander],soldiers,home:home.id,x:home.x,y:home.y,path,step:0,goal:target.id,supply,morale:.85,strength:slots.length,status:'mustering',opponent:0,foughtYear:-1000000,war,raised:S.year,veterans:false,loot:0,equipment:weapons/slots.length};
+  const a:Army={id,polity:pol.id,commander:p.uid[commander],soldiers,home:home.id,x:home.x,y:home.y,path,step:0,goal:target.id,supply,morale:.85,strength:slots.length,status:'mustering',relief:!!relief,siege:-1,opponent:0,foughtYear:-1000000,war,raised:S.year,veterans:false,loot:0,equipment:weapons/slots.length};
   S.armies.push(a);S.warStats.raised++;S.warStats.enlisted+=soldiers.length;S.warStats.largest=Math.max(S.warStats.largest,soldiers.length);
   log(pol,`${pLink(a.commander)} mustered ${soldiers.length} people in ${sTok(home)} for a march to ${sTok(target)}.`,pol.id===S.player?1:0);
   return a;
 }
 function returnHome(a:Army){
+  if(a.siege>=0)endSiege(a,S.rels.get(a.war)?.war?'withdrawal':'peace');
+  a.opponent=0;
   const origin=S.setts[a.home],home=origin.alive && origin.polity===a.polity?origin:S.pols[a.polity].list.find(s=>s.alive && s.polity===a.polity);
   if(!home){disband(a);return;}
   const tile=Math.round(a.y)*W+Math.round(a.x);
@@ -69,6 +73,7 @@ function returnHome(a:Army){
   a.path=path;a.step=0;a.home=home.id;a.status='returning';
 }
 export function disband(a:Army){
+  if(a.siege>=0)endSiege(a,'withdrawal');
   const p=S.ppl,home=S.setts[a.home];
   for(const uid of a.soldiers){const i=p.slot(uid);if(i<0||p.army[i]!==a.id)continue;
     p.army[i]=0;p.wealth[i]+=a.loot/Math.max(1,a.soldiers.length);
@@ -83,7 +88,7 @@ function feed(a:Army){
   const near=Math.hypot(a.x-s.x,a.y-s.y);
   if(s.alive && s.polity===a.polity && near<=(lvl(tile)?24:9))a.supply+=drawFood(s,Math.max(0,n*2.5-a.supply));
   const t=S.setts[a.goal];
-  if(t.alive && t.polity!==a.polity && Math.hypot(t.x-a.x,t.y-a.y)<3)a.supply+=drawFood(t,n*.45);
+  if(t.siege<0 && t.alive && t.polity!==a.polity && Math.hypot(t.x-a.x,t.y-a.y)<3)a.supply+=drawFood(t,n*.45);
   const foraged=Math.min(n*.55,S.fert[tile]*2),need=n*.65;
   const ration=clamp((a.supply+foraged)/Math.max(1,need),0,1);
   a.supply=Math.max(0,a.supply-Math.max(0,need-foraged));a.morale=clamp(a.morale+(ration-.76)*.19,.03,1);
@@ -104,7 +109,7 @@ function march(a:Army,ration:number,opponents:Army[]){
     if(distance<cost && distance<1)break;
     distance-=cost;a.step++;a.x=tile%W;a.y=Math.floor(tile/W);
     if(a.status==='marching'){
-      const b=opponents.find(b=>b.polity!==a.polity && b.status==='marching' && b.foughtYear!==S.year && Math.hypot(b.x-a.x,b.y-a.y)<=1.5);
+      const b=opponents.find(b=>b.polity!==a.polity && (b.status==='marching' || b.status==='besieging') && b.foughtYear!==S.year && Math.hypot(b.x-a.x,b.y-a.y)<=1.5);
       if(b){a.opponent=b.id;b.opponent=a.id;a.status=b.status='fighting';break;}
     }
     if(distance<=0)break;
@@ -118,22 +123,25 @@ export function armyYear(){
     a.soldiers=a.soldiers.filter(uid=>{const i=p.slot(uid);return i>=0 && p.army[i]===a.id;});
     if(!a.soldiers.length){disband(a);continue;}
     if(!a.soldiers.includes(a.commander))a.commander=a.soldiers[0];
-    if(a.status!=='returning' && (!S.rels.get(a.war)?.war || !S.setts[a.goal].alive || S.setts[a.goal].polity===a.polity))returnHome(a);
+    if(a.status!=='returning' && (!S.rels.get(a.war)?.war || !S.setts[a.goal].alive || (a.relief ? S.setts[a.goal].siege<0 : S.setts[a.goal].polity===a.polity)))returnHome(a);
     if(!a.soldiers.length)continue;
     const ration=feed(a);a.strength=a.soldiers.length*(.5+a.morale)*(1+a.equipment*.3)*(.65+.35*ration);
     if(a.status==='mustering'){a.status='marching';continue;}
     if(a.foughtYear===S.year)continue;
+    if(a.status==='besieging'){if(siegeYear(a))returnHome(a);continue;}
     const front=fronts.get(a.war)!;
     if(a.status==='fighting'){
       const b=a.opponent?front.find(b=>b.id===a.opponent && b.status==='fighting' && b.opponent===a.id):undefined;
       if(a.opponent && !b){a.opponent=0;a.status='marching';continue;}
       const t=b?(S.setts[a.goal] && Math.hypot(a.x-S.setts[a.goal].x,a.y-S.setts[a.goal].y)<Math.hypot(a.x-S.setts[a.home].x,a.y-S.setts[a.home].y)?S.setts[a.goal]:S.setts[a.home]):S.setts[a.goal];
       const report=settleBattle(a,b,t);a.opponent=0;
-      if(b){b.opponent=0;if(report.winner===b.polity)b.status='marching';else returnHome(b);}
-      if(b && report.winner===a.polity)a.status='marching';else returnHome(a);continue;
+      if(b){b.opponent=0;if(b.siege>=0 && report.winner!==b.polity)endSiege(b,'relief');if(report.winner===b.polity)b.status=b.siege>=0?'besieging':'marching';else returnHome(b);}
+      if(a.siege>=0 && report.winner!==a.polity)endSiege(a,'relief');
+      if(!b && report.winner===a.polity)takeTown(a,t,report);
+      if(b && report.winner===a.polity)a.status=a.siege>=0?'besieging':'marching';else returnHome(a);continue;
     }
     march(a,ration,front);
-    if(!a.opponent && a.step===a.path.length-1){if(a.status==='returning')disband(a);else a.status='fighting';}
+    if(!a.opponent && a.step===a.path.length-1){if(a.status==='returning')disband(a);else if(a.relief)returnHome(a);else {const t=S.setts[a.goal];if(t.walls || t.cnt[Bd.WALL]){if(!beginSiege(a,t))returnHome(a);}else a.status='fighting';}}
   }
   S.armies=S.armies.filter(a=>a.status!=='disbanded');
 }

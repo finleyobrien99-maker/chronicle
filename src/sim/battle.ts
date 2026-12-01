@@ -32,7 +32,7 @@ function losses(f:Force,l:Line,chance:number,enemy:number,r:Report){
     else if(roll<chance*2.9 && r.winner===enemy){l.captured.push(uid);S.captives.set(uid,{uid,captor:enemy,home:p.sett[i],war:r.war,year:S.year});p.army[i]=-1;addEv(uid,Ev.PRISONER,r.place,r.id);}
   }
 }
-export function settleBattle(a:Army,b:Army|undefined,t:Settlement){
+export function settleBattle(a:Army,b:Army|undefined,t:Settlement,fort=1){
   if(b)t=nearSett(Math.round(a.x),Math.round(a.y),100)??t;
   const pol=S.pols[t.polity],p=S.ppl;
   const guards=b?[]:t.res.filter(i=>p.alive[i]&&!p.army[i]&&p.sett[i]===t.id&&S.year-p.born[i]>=16&&S.year-p.born[i]<60);
@@ -40,7 +40,7 @@ export function settleBattle(a:Army,b:Army|undefined,t:Settlement){
   const roster=guards.filter(i=>p.job[i]===Jb.SOLDIER).concat(guards.filter(i=>p.job[i]!==Jb.SOLDIER)).slice(0,guardLimit).map(i=>p.uid[i]);
   const d:Force=b??{polity:t.polity,commander:roster.includes(pol.ruler)?pol.ruler:roster[0]??0,soldiers:roster,morale:.75,equipment:Math.min(1,t.stock[15]/Math.max(1,roster.length)),supply:t.foodRatio*roster.length};
   const tile=Math.round(a.y)*W+Math.round(a.x),hill=S.elev[tile]>80 || S.biome[tile]===Bi.MOUNT;
-  const w=S.wars[S.rels.get(a.war)!.current];const left=line(a,(S.river[tile]?.84:1)*(S.biome[tile]===Bi.FOREST && S.pols[a.polity].techs.has('herding')?.93:1)),right=line(d,hill?1.35:1);
+  const w=S.wars[S.rels.get(a.war)!.current];const left=line(a,(S.river[tile]?.84:1)*(S.biome[tile]===Bi.FOREST && S.pols[a.polity].techs.has('herding')?.93:1)),right=line(d,(hill?1.35:1)*fort);
   const ratio=left.power*(.9+R()*.2)/Math.max(.01,right.power*(.9+R()*.2)),edge=Math.max(ratio,1/Math.max(.001,ratio));
   const result:Result=edge<1.1?'stalemate':edge<1.5?'narrow victory':edge<2.4?'decisive victory':'rout';
   const winner=result==='stalemate'?-1:ratio>1?a.polity:d.polity;

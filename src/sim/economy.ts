@@ -55,7 +55,7 @@ export function economy(s: Settlement, p: Polity) {
   s.woodland=clamp(s.woodland+.003*(1-s.woodland)-.001*Math.min(2,E[Jb.WOODCUTTER]/Math.max(1,st.wood)),.35,1);
   const machB = T.has('industry') ? 1 + .5 * clamp(stock[Gd.MACHINERY] / (E[Jb.FARMER] * .05 + 1), 0, 1) : 1;
   const land = (j: number, g: number, rate: number, cap: number, extra?: [number, number]) => {
-    if (cap <= 0) return; const e = E[j], out = rate * cap * (1 - Math.exp(-e / cap)); prod[g] += out; stock[g] += out;
+    if (cap <= 0) return; const e = E[j], out = (s.siege>=0 ? .22 : 1) * rate * cap * (1 - Math.exp(-e / cap)); prod[g] += out; stock[g] += out;
     let v = pr[g]; if (extra) { prod[extra[0]] += out * extra[1]; stock[extra[0]] += out * extra[1]; v += pr[extra[0]] * extra[1]; }
     inc[j] = e > 0 ? out * v / e : 0; marg[j] = rate * Math.exp(-e / cap) * v;
   };

@@ -76,7 +76,7 @@ export interface Settlement {
   foodRatio: number; wealth: number; budget: number; labour: number; hist: [number, string][]; routes: number; ftrade: number;
   soil:number; woodland:number; grievance:number; speaker:number; quarantine:number;
   guilds: number[]; lastFire: number; debtors: number; owed: number;
-  formerOwner:number; majority:number;
+  siege:number; formerOwner:number; majority:number;
   council: number[]; reserve:number; relief:number; lastRelief:number;
   raided: number; walls: boolean; plagueY: number; plagueName: string; blessUntil: number; fertileUntil: number; blightUntil: number; rainUntil: number; lastFam: number; toolsRatio: number;
   avgInc: number; foodPrice: number; taxIn: number; queueLen: number; tradeProfit: number; res: number[]; foodNeed: number; moved: number;
@@ -96,6 +96,7 @@ export interface Traveller { path: number[]; kind: 'caravan' | 'settlers' | 'arm
 export interface LogEntry { y: number; p: number; t: string; imp: number }
 
 export const S = {
+  sieges:[] as import('./siege').Siege[],
   battles:[] as import('./battle').Report[],captives:new Map<number,import('./battle').Captive>(),
   warStats:{raised:0,enlisted:0,largest:0,sieges:0,fallen:0,lifted:0,relieved:0,conquests:0,revolts:0,refugees:0,deaths:0,battles:0},
   wars:[] as import('./treaties').WarRecord[],treaties:[] as import('./treaties').Treaty[],activeTreaties:[] as import('./treaties').Treaty[],

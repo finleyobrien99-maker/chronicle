@@ -30,7 +30,7 @@ export function newRoutes() {
 export function tradeYear(visual: boolean) {
   for (const r of S.routes) {
     const a = S.setts[r.a], b = S.setts[r.b]; if (!a.alive || !b.alive) { r.dead = true; continue; }
-    if(a.quarantine>S.year || b.quarantine>S.year)continue;
+    if(a.siege>=0 || b.siege>=0 || a.quarantine>S.year || b.quarantine>S.year)continue;
     if (a.polity !== b.polity && getRel(a.polity, b.polity).war) continue;
     const pa = S.pols[a.polity], pb = S.pols[b.polity];
     const speed = (pa.techs.has('wheel') ? 1.5 : 1) * (pa.techs.has('railways') && pb.techs.has('railways') ? 3 : 1) * (pa.techs.has('combustion') ? 2 : 1);

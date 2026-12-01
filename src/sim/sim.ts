@@ -25,7 +25,7 @@ export function newSett(p: Polity, culture: number, x: number, y: number): Settl
     id: S.setts.length, name: word(S.cults[culture].lang, R() < .5 ? 2 : 3), polity: p.id, culture, x, y, tile: y * W + x, founded: S.year, founder: 0, alive: true,
     camp: !p.techs.has('agriculture'), pop: 0, adults: 0, households: 0, blds: [], nCore: 0, coreR: 1, st: mkStats(), foodRatio: 1, wealth: 0, budget: 0, labour: 10,
     soil:1, woodland:1, grievance:0, speaker:0, quarantine:-1000000, guilds: [], lastFire: -1e9, debtors: 0, owed: 0,
-    formerOwner:-1,majority:0, council:[], reserve:0, relief:0, lastRelief:-1e9,
+    siege:-1,formerOwner:-1,majority:0, council:[], reserve:0, relief:0, lastRelief:-1e9,
     hist: [], routes: 0, ftrade: 0, raided: -1e9, walls: false, plagueY: -1e9, plagueName: '', blessUntil: -1e9, fertileUntil: -1e9, blightUntil: -1e9, rainUntil: -1e9, lastFam: -1e9, toolsRatio: 0,
     avgInc: 1, foodPrice: 1, taxIn: 0, queueLen: 0, tradeProfit: 0, res: [], foodNeed: 0, moved: 0,
   } as unknown as Settlement;
