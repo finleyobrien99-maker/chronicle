@@ -7,7 +7,8 @@ import {
 import { Bd, H, W } from '../shared/data';
 import { normalAt } from './camera';
 import { earth, conditions, ownership, polityColours } from './adapter';
-import { GROUND, TILE, groundTexture, heightAt, surfaceTextures } from './height';
+import { GROUND, TILE, groundTexture, heightAt, surfaceTextures, updateHeights } from './height';
+import { Bi, isWater } from '../shared/data';
 
 const divisions = 16, MAXDEPTH = 5, LU = 512;
 export const uniforms = {
@@ -274,6 +275,36 @@ export class Terrain {
     texture.needsUpdate = true;
   }
   private meshes = new Map<string, Mesh>();
+  /** A god reshaped land: new colours, water and heights, and rebuild the ground there. */
+  terrainChanged(tiles: number[]) {
+    if (!tiles.length) return;
+    updateHeights(tiles);
+    const colour = uniforms.uColor.value as DataTexture, cd = colour.image.data as Uint8Array;
+    const info = uniforms.uInfo.value as DataTexture, id = info.image.data as Uint8Array, b = earth.biome;
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (const t of tiles) {
+      const c = GROUND[b[t]]; for (let k = 0; k < 3; k++) { basePixels[t * 4 + k] = c[k]; cd[t * 4 + k] = c[k]; }
+      const x = t % W, y = (t / W) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    if (x1 - x0 > W / 2) { x0 = 0; x1 = W - 1; }
+    // water, sea depth, elevation and ice around the change
+    const R = 8;
+    for (let y = Math.max(0, y0 - R); y <= Math.min(H - 1, y1 + R); y++) for (let x = x0 - R; x <= x1 + R; x++) {
+      const i = y * W + (((x % W) + W) % W), wet = isWater(b[i]);
+      id[i * 4] = wet ? 255 : 0; id[i * 4 + 2] = earth.elev[i]; id[i * 4 + 3] = b[i] === Bi.ICE ? 255 : 0;
+      if (!wet) { id[i * 4 + 1] = 0; continue; }
+      let d = 20;
+      for (let dy = -6; dy <= 6 && d > 1; dy++) for (let dx = -6; dx <= 6; dx++) { const yy = y + dy; if (yy < 0 || yy >= H) continue; if (!isWater(b[yy * W + (((x + dx) % W) + W) % W])) d = Math.min(d, Math.max(1, Math.round(Math.hypot(dx, dy)))); }
+      id[i * 4 + 1] = Math.min(255, (b[i] === Bi.LAKE ? Math.min(d, 3) : d) * 12);
+    }
+    colour.needsUpdate = true; info.needsUpdate = true;
+    // throw away ground patches that overlap the change; they rebuild on the next update
+    for (const [key, mesh] of this.meshes) {
+      const [px, py, depth] = key.split('/').map(Number), pw = W / 8 / 2 ** depth, ph = H / 4 / 2 ** depth;
+      if (px > x1 + 2 || px + pw < x0 - 2 || py > y1 + 2 || py + ph < y0 - 2) continue;
+      this.group.remove(mesh); mesh.geometry.dispose(); this.meshes.delete(key);
+    }
+  }
   update(eye: Vector3) {
     const visible = new Set<string>();
     const centre = new Vector3();

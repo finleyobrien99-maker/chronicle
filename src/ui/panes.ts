@@ -1,5 +1,5 @@
 // HTML for the sidebar panels. Everything from the simulation arrives as text with [[link]] tokens.
-import { ACTS, ERAS, ORIGINS, Bd } from '../shared/data';
+import { ACTS, ACT_GROUPS, ERAS, Bd } from '../shared/data';
 import { G } from '../state';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -18,21 +18,26 @@ const capFirst = (s: string) => s.replace(/^(<a[^>]*>)?the /, (m, a) => (a ?? ''
 export function relTag(r: { war: boolean; r: number }) {
   if (r.war) return '<span class="tag war">At war</span>'; if (r.r > 40) return '<span class="tag ok">Friendly</span>'; if (r.r > 10) return '<span class="tag">Cordial</span>'; if (r.r > -20) return '<span class="tag">Wary</span>'; return '<span class="tag">Hostile</span>';
 }
-export function paneYou(me: any) {
-  const p = me?.pol; if (!p || !p.alive) return `<div class="empty"><h2>Your people are gone</h2><p>Every people falls in the end. Click any settlement on the map and choose <b>Watch over this people</b> to carry on.</p></div>`;
-  const gods = me.gods;
-  return `<div class="hd"><h2 style="color:rgb(${p.col})">${esc(p.name).replace(/^the /, 'The ')}</h2></div>
+// The god's toolbox, then the people you're following.
+export function panePowers(me: any, armed: string, size: number) {
+  const tools = ACT_GROUPS.map(g => `<h4 class="pg">${esc(g)}</h4><div class="powers">${ACTS.filter(a => a.g === g).map(a =>
+    `<button class="pw${a.id === armed ? ' on' : ''}" data-act="${a.id}" title="${esc(a.d)}"><i>${a.icon}</i><b>${esc(a.n)}</b></button>`).join('')}</div>`).join('');
+  const sel = ACTS.find(a => a.id === armed);
+  const help = sel ? `<div class="pwhelp"><b>${sel.icon} ${esc(sel.n)}</b><span>${esc(sel.d)}</span>${sel.id === 'spawn' ? `<div class="sizes">${[10, 100, 1000].map(n => `<button data-size="${n}" class="${n === size ? 'on' : ''}">${n.toLocaleString('en-GB')}</button>`).join('')}</div>` : ''}<small>Click the map as many times as you like. Press Esc or Done to put it down.</small></div>`
+    : '<p class="note">Pick a power, then click the map. No limits: use them as often as you like, on anyone.</p>';
+  const p = me?.pol;
+  const follow = !p || !p.alive
+    ? (G.pols.some(x => x?.alive) ? '<h3>Following</h3><p class="note">Nobody yet. Click a town and choose <b>Watch over this people</b> to follow them here.</p>'
+      : '<h3>An empty Earth</h3><p class="note">Nobody lives here yet. Pick <b>Drop people</b>, choose how many, and click on land. Drop as many groups as you like, wherever you like. Each one becomes its own people.</p>')
+    : `<h3>Following</h3><div class="hd"><h2 style="color:rgb(${p.col})">${esc(p.name).replace(/^the /, 'The ')}</h2></div>
   <p class="sub">${p.era} · ${p.gov === 'band' ? 'hunter-gatherer band' : p.gov === 'city' ? 'city-state' : p.gov}${p.ruler ? ` · ${esc(p.ruler.title)} <a class="pl" data-p="${p.ruler.uid}" tabindex="0">${esc(p.ruler.name)}</a>, ${p.ruler.age}` : ''}</p>
   <div class="stats"><div><b>${fmt(p.pop)}</b><span>people</span></div><div><b>${p.nS}</b><span>${p.nS === 1 ? 'settlement' : 'settlements'}</span></div><div><b>${p.wars ? `${p.wars} war${p.wars > 1 ? 's' : ''}` : 'Peace'}</b><span>${p.rels.length} neighbours</span></div></div>
-  <h3>God actions <span class="pips">${[0, 1, 2, 3, 4].map(k => `<i class="${k < gods.left ? '' : 'off'}"></i>`).join('')}</span></h3>
-  <div class="acts">${ACTS.map(a => `<button class="act" data-act="${a.id}" ${gods.left <= 0 ? 'disabled' : ''}><b>${a.n}</b><span>${a.d}</span></button>`).join('')}</div>
-  <p class="note">Day ${gods.day + 1}. In multiplayer these refill once a real day. <button id="nextDay" class="mini">Next day</button></p>
   <h3>Knowledge</h3>${p.tgt ? `<p class="note" style="margin:0 0 8px">Working towards <b class="ink">${esc(p.tgt.n.toLowerCase())}</b> · ${Math.min(99, Math.round(p.tgt.pct * 100))}%</p>` : ''}
   <div class="chips">${p.techs.map((t: string) => `<span class="chip">${esc(t)}</span>`).join('')}${p.next.map((t: string) => `<span class="chip nx">${esc(t)}</span>`).join('')}</div>
-  <p class="note">Dashed ones are within reach. What they find next depends on their land, their numbers, their scholars and who they trade with.</p>
   <h3>Rule</h3><div class="kv"><span>Claim</span><b>${esc(p.claim)}</b><span>Legitimacy</span><b>${Math.round(p.legitimacy*100)}%</b>${p.challenger ? `<span>Challenger</span><b>${tok(p.challenger)}</b>` : ''}</div>
   <h3>Neighbours</h3>${p.rels.length ? p.rels.map((r: any) => `<div class="rel">${capFirst(tok(r.tok))}${relTag(r)}</div>`).join('') : '<p class="note">No contact with other peoples yet.</p>'}
   <p style="margin-top:14px"><button data-s="${p.capitalId}">Show their capital</button> <button data-pc="${p.id}">Their notable people</button></p>`;
+  return `<div class="hd"><h2>God powers</h2></div>${help}${tools}${follow}`;
 }
 const status = (f: number) => f >= .99 ? 'Fed' : f >= .9 ? 'Stretched' : f >= .75 ? 'Hungry' : 'Starving';
 export function paneSett(s: any) {
@@ -62,13 +67,12 @@ const skillWord = (s: number) => s >= 1.5 ? 'gifted' : s >= 1.15 ? 'master' : s 
 export function panePerson(p: any) {
   if (!p) return `<div class="empty"><h2>People</h2><p>Click a name anywhere, or zoom right into a town and click someone walking about.</p></div>`;
   const fam = (label: string, v: string | string[]) => { const a = Array.isArray(v) ? v : v ? [v] : []; return a.length ? `<span>${label}</span><b>${a.map(tok).join(', ')}</b>` : ''; };
-  const canTouch = p.alive && G.me?.pol?.id !== undefined && p.polity?.includes(`[[c:${G.player}:`) && G.gods.left > 0 && !(p.flags & 2);
   return `<button class="back" data-view="journal">← Bookmarked lives</button><div class="hd"><h2>${esc(p.name)}</h2></div>
   <p class="sub">${p.title ? esc(p.title) + ' · ' : ''}${p.alive ? `${esc(p.job)}, ${p.age}` : `${yearStr(p.born)} – ${yearStr(p.died)}, died ${esc(p.cause)} aged ${p.age}`}${p.sett ? ` · ${tok(p.sett)}` : ''}${p.polity ? `, ${tok(p.polity)}` : ''}</p>
   ${p.alive ? `<div class="stats"><div><b>${skillWord(p.skill)}</b><span>at their trade</span></div><div><b>${money(p.wealth)}</b><span>savings</span></div><div><b>${p.hunger ? 'Hungry' : p.health > .8 ? 'Healthy' : p.health > .5 ? 'Poorly' : 'Ill'}</b><span>health</span></div></div>` : ''}
   ${p.traits.length ? `<div class="chips" style="margin-bottom:10px">${p.traits.map((t: string) => `<span class="chip">${t}</span>`).join('')}${p.notable ? '<span class="chip nx">remembered by history</span>' : ''}</div>` : ''}
   <button data-bookmark="${p.uid}" data-name="${esc(p.name)}" aria-pressed="${G.bookmarks.has(p.uid)}">${G.bookmarks.has(p.uid) ? "Remove bookmark" : "Bookmark this life"}</button>
-  ${canTouch ? `<p><button class="go" id="touch" data-u="${p.uid}">Touch this soul (god action)</button></p>` : ''}
+  ${p.alive ? `<div class="pact">${[['hero', '✨ Raise a hero'], ['madness', '🌀 Madness'], ['smite', '⚡ Lightning']].filter(([id]) => id !== 'hero' || !(p.flags & 2)).map(([id, n]) => `<button data-pact="${id}" data-u="${p.uid}">${n}</button>`).join('')}</div>` : ''}
   ${p.alive && p.lastHunger != null ? `<p class="note">Last went hungry in ${yearStr(p.lastHunger)}.${G.year - p.lastHunger <= 6 ? ' Food security weighs more heavily in migration decisions.' : ''}</p>` : ''}
   ${p.belief?.founder ? `<h3>Belief</h3><p>${esc(p.belief.name)} · ${esc(p.belief.norm)}</p>` : ''}
   ${p.flags & 64 ? '<p class="chip">Veteran</p>' : ''}
@@ -92,8 +96,9 @@ export function paneNotables(pol: any, list: any) {
   <h3>Living</h3><div class="plist">${list.living.map(row).join('') || '<p class="note">None.</p>'}</div><h3>Remembered</h3><div class="plist">${list.dead.map(row).join('') || '<p class="note">No one yet.</p>'}</div>`;
 }
 export function startScreen() {
-  return `<h2>Choose where history begins</h2><p>It’s 10,000 BCE. Small bands of hunter-gatherers are scattered across the real Earth. Pick the one you’ll watch over. Every one of them, and everyone else, lives a full life on their own.</p>
-  <div class="origins">${ORIGINS.map((o, k) => `<button data-o="${k}">${esc(o[0])}</button>`).join('')}</div><p class="note">Fertile river valleys tend to discover farming first. Cold or remote places make for a harder, stranger story.</p>`;
+  return `<h2>An empty Earth</h2><p>It’s 10,000 BCE and nobody lives here yet. You’re the god. Drop people wherever you like, 10, 100 or 1,000 at a time, and watch them spread, farm, trade, fight and build over thousands of years. Every one of them lives a full life of their own.</p>
+  <p>You have every power with no limits: raise heroes, send prophets, flood valleys, raise new land from the sea, drop meteors.</p>
+  <button id="begin" class="go">Create the world</button>`;
 }
 export { ERAS };
 

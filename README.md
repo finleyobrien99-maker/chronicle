@@ -37,7 +37,7 @@ once a real day.
 
 ## Playing this version
 
-Choose a homeland, then select **3D Earth** to orbit the planet. **My people** takes you to the capital. Zoom in to inspect individual residents, use **Atlas** to find a settlement, or open **Timeline** to revisit a recorded year. **Save** writes a checkpoint in this browser. Reload and select **Resume saved world** to continue.
+Select **Create the world** to start with an empty Earth. Pick **Drop people** in the Powers tab, choose 10, 100 or 1,000, and click land: each drop becomes a new people (drop on a town to add newcomers to it). Every other god power is in the same tab, with no limits, and works on anyone: heroes, lightning, prophets, war and peace, harvests and blight, rain, drought, floods, forests, raising and sinking land, meteors, earthquakes, volcanoes and plague. Select **3D Earth** to orbit the planet. **My people** takes you to the capital of the people you follow (click a town and choose **Watch over this people** to switch). Zoom in to inspect individual residents and buildings, use **Atlas** to find a settlement, or open **Timeline** to revisit a recorded year. **Save** writes a checkpoint in this browser. Reload and select **Resume saved world** to continue.
 
 For a single-file edition, run `node tools/portable.mjs Chronicle.html` after installing dependencies. Open the resulting HTML file in Chrome or Edge. The worker, terrain and both renderers are embedded.
 
@@ -70,7 +70,8 @@ Only needed if you change `tools/build_earth.py`. Put these in `tools/earthsrc/`
   - `bonds.ts` friends, rivals, patrons, and the needs behind people's choices
   - `community.ts` teachings, granary councils, grievances and spokespeople
   - `institutions.ts` guilds, moneylenders and debt, benefactors who pay for public works, wells and great fires
-  - `trade.ts`, `tiles.ts`, `god.ts`, `query.ts`, `worker.ts`
+  - `god.ts` every god power, including dropping people and reshaping the land
+  - `trade.ts`, `tiles.ts`, `query.ts`, `worker.ts`
 - `src/render/map.ts` draws the world with Canvas 2D: terrain, territories, buildings, roads, rivers, walking people.
 - `src/render3d/` the 3D Earth (three.js): `height.ts` the land's shape, lakes and rivers; `terrain.ts` the surface
   patches and the one shader that paints land, sea, fields, yards and roads; `models.ts` low-poly buildings, trees,

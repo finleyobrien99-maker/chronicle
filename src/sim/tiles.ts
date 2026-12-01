@@ -10,15 +10,15 @@ export function markDirty(i: number) { if (!dirtyFlag[i]) { dirtyFlag[i] = 1; S.
 export function takeDirty() { const d = S.builtDirty; S.builtDirty = []; for (const i of d) dirtyFlag[i] = 0; return d; }
 
 /** Fill derived terrain arrays once the Earth map is loaded. */
-export function deriveTerrain() {
-  for (let i = 0; i < N; i++) {
-    const b = S.biome[i]; if (isWater(b)) continue; const x = i % W, y = (i / W) | 0;
-    let ra = S.river[i] > 0, co = false;
-    for (let d = 0; d < 8; d++) { const nx = x + DX[d], ny = y + DY[d]; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; const j = ny * W + nx; if (S.river[j]) ra = true; if (isWater(S.biome[j])) co = true; }
-    S.radj[i] = ra ? 1 : 0; S.coast[i] = co ? 1 : 0;
-    let f = B_FERT[b]; if (ra) f += b === Bi.DESERT ? 1.3 : .55; if (S.elev[i] > 45) f *= .7; if (b === Bi.MOUNT || b === Bi.ICE) f = 0;
-    S.fert[i] = clamp(f, 0, 1.6);
-  }
+export function deriveTerrain() { for (let i = 0; i < N; i++) deriveTile(i); }
+/** Rivers nearby, coast and farming fertility for one tile (also after a god reshapes it). */
+export function deriveTile(i: number) {
+  const b = S.biome[i]; if (isWater(b)) { S.radj[i] = 0; S.coast[i] = 0; S.fert[i] = 0; return; } const x = i % W, y = (i / W) | 0;
+  let ra = S.river[i] > 0, co = false;
+  for (let d = 0; d < 8; d++) { const nx = x + DX[d], ny = y + DY[d]; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; const j = ny * W + nx; if (S.river[j]) ra = true; if (isWater(S.biome[j])) co = true; }
+  S.radj[i] = ra ? 1 : 0; S.coast[i] = co ? 1 : 0;
+  let f = B_FERT[b]; if (ra) f += b === Bi.DESERT ? 1.3 : .55; if (S.elev[i] > 45) f *= .7; if (b === Bi.MOUNT || b === Bi.ICE) f = 0;
+  S.fert[i] = clamp(f, 0, 1.6);
 }
 export const landOk = (i: number) => { const b = S.biome[i]; return !isWater(b) && b !== Bi.ICE; };
 

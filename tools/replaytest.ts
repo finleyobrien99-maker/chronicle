@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { N } from '../src/shared/data';
 import { S } from '../src/sim/state';
-import { startWorld, tick } from '../src/sim/sim';
+import { tick } from '../src/sim/sim';
+import { classicStart } from './seed';
 import { checkpoint, restore } from '../src/sim/checkpoint';
 import { rngState } from '../src/sim/rng';
 
@@ -14,7 +15,7 @@ for (let i = 0; i < N; i++) {
   S.elev[i] = png.data[i * 4 + 1];
   S.res[i] = png.data[i * 4 + 2];
 }
-startWorld(12345, 0);
+classicStart(12345);
 const before = Number(process.argv[2] ?? 320);
 for (let i = 0; i < before; i++) tick(false);
 const saved = structuredClone(checkpoint(new Map([[1, 'Founder']])));

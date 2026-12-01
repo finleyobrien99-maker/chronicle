@@ -3,7 +3,7 @@ import { epithets, titles } from './people';
 import { restoreRng, rngState } from './rng';
 import { lvl, markDirty, rebuildGrid } from './tiles';
 
-const version = 5;
+const version = 6;
 export function checkpoint(bookmarks: Map<number, string>) {
   return { version, state: S, rng: rngState(), titles, epithets, bookmarks };
 }
@@ -23,6 +23,9 @@ export function restore(saved: Checkpoint) {
   S.ownDirty = true;
   S.builtDirty = [];
   for (let i = 0; i < S.bT.length; i++) if (S.bT[i] || lvl(i)) markDirty(i);
+  // repaint any land a god reshaped
+  S.terraDirty = [];
+  for (let i = 0; i < S.terraEdited.length; i++) if (S.terraEdited[i]) S.terraDirty.push(i);
   return saved.bookmarks;
 }
 async function database() {

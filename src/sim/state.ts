@@ -76,7 +76,7 @@ export interface Settlement {
   guilds: number[]; lastFire: number; debtors: number; owed: number;
   majority:number;
   council: number[]; reserve:number; relief:number; lastRelief:number;
-  raided: number; walls: boolean; plagueY: number; plagueName: string; blessUntil: number; lastFam: number; toolsRatio: number;
+  raided: number; walls: boolean; plagueY: number; plagueName: string; blessUntil: number; fertileUntil: number; blightUntil: number; rainUntil: number; lastFam: number; toolsRatio: number;
   avgInc: number; foodPrice: number; taxIn: number; queueLen: number; tradeProfit: number; res: number[]; foodNeed: number; moved: number;
 }
 export interface Polity {
@@ -109,7 +109,9 @@ export const S = {
   logs: [] as LogEntry[], logSeq: 0, travellers: [] as Traveller[], ruins: [] as { i: number; y: number }[], droughts: [] as { x: number; y: number; r: number; end: number }[],
   pendPlague: [] as { s: number; y: number; name: string }[], discovered: new Set<string>(),
   needOwn: false, ownDirty: true, builtDirty: [] as number[], nAlive: 0,
-  gods: { left: 5, day: 0 }, born: 0, died: 0,
+  gods: { left: 5, day: 0 },
+  // tiles a god has reshaped (saved, so the maps can be repainted after loading) and ones still to send
+  terraEdited: new Uint8Array(N), terraDirty: [] as number[], born: 0, died: 0,
 };
 export type SimState = typeof S;
 

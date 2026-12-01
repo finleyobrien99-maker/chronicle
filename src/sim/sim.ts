@@ -25,14 +25,14 @@ export function newSett(p: Polity, culture: number, x: number, y: number): Settl
     camp: !p.techs.has('agriculture'), pop: 0, adults: 0, households: 0, blds: [], nCore: 0, coreR: 1, st: mkStats(), foodRatio: 1, wealth: 0, budget: 0, labour: 10,
     soil:1, woodland:1, grievance:0, speaker:0, quarantine:-1000000, guilds: [], lastFire: -1e9, debtors: 0, owed: 0,
     majority:0, council:[], reserve:0, relief:0, lastRelief:-1e9,
-    hist: [], routes: 0, ftrade: 0, raided: -1e9, walls: false, plagueY: -1e9, plagueName: '', blessUntil: -1e9, lastFam: -1e9, toolsRatio: 0,
+    hist: [], routes: 0, ftrade: 0, raided: -1e9, walls: false, plagueY: -1e9, plagueName: '', blessUntil: -1e9, fertileUntil: -1e9, blightUntil: -1e9, rainUntil: -1e9, lastFam: -1e9, toolsRatio: 0,
     avgInc: 1, foodPrice: 1, taxIn: 0, queueLen: 0, tradeProfit: 0, res: [], foodNeed: 0, moved: 0,
   } as unknown as Settlement;
   newMarket(s); initMarket(s); S.setts.push(s); gridAdd(s); S.needOwn = true;
   const i = s.tile; if (S.bT[i]) ruinAt(i, true); setB(i, Bd.CENTRE, s, p.era);
   return s;
 }
-function moveTo(i: number, s: Settlement) { const p = P(); const old = S.setts[p.sett[i]]; if (old) old.pop--; p.sett[i] = s.id; s.pop++; s.res.push(i); }
+export function moveTo(i: number, s: Settlement) { const p = P(); const old = S.setts[p.sett[i]]; if (old) old.pop--; p.sett[i] = s.id; s.pop++; s.res.push(i); }
 /** Pull whole families (couples plus their young children) out of a settlement. */
 function takeFamilies(s: Settlement, frac: number, leader: number) {
   const p = P(), want = Math.max(4, Math.round(s.pop * frac)), out = new Set<number>(); const res = s.res.filter(i => p.alive[i] && p.sett[i] === s.id);
@@ -75,7 +75,7 @@ function moveCamp(s: Settlement) {
   for (const i of s.blds.slice()) ruinAt(i); s.x = site.x; s.y = site.y; s.tile = site.y * W + site.x; s.coreR = 1;
   setB(s.tile, Bd.CENTRE, s, S.pols[s.polity].era); rebuildGrid(); S.needOwn = true; sHist(s, 'The band moved on to new hunting grounds.');
 }
-function abandon(s: Settlement) {
+export function abandon(s: Settlement) {
   s.alive = false; for (const i of s.blds.slice()) ruinAt(i); S.needOwn = true; rebuildGrid();
   const near = settsNear(s.x, s.y, 40).filter(t => t.polity === s.polity).sort((a, b) => ((a.x - s.x) ** 2 + (a.y - s.y) ** 2) - ((b.x - s.x) ** 2 + (b.y - s.y) ** 2))[0] ?? nearSett(s.x, s.y, 60, s.id);
   const p = P(); for (const i of s.res) if (p.alive[i] && p.sett[i] === s.id) { if (near) { moveTo(i, near); addEv(p.uid[i], Ev.MOVED, near.id); } else die(i, Dc.HUNGER); }
@@ -170,7 +170,7 @@ function peopleYear() {
     if (age >= 16 && age <= 45 && spS < 0) { let l = singles.get(s.id); if (!l) singles.set(s.id, l = [[], []]); l[p.sex[i]].push(i); }
     if (p.sex[i] === 0 && age >= 16 && age <= 44 && spS >= 0 && p.sett[spS] === s.id) {
       const pol2 = pol; const modern = pol2.techs.has('computers') ? .3 : pol2.techs.has('electricity') ? .45 : pol2.techs.has('industry') ? .7 : 1;
-      const f = .3 * capF * s.foodRatio * s.foodRatio * (age < 35 ? 1 : age < 40 ? .6 : .25) * modern * (pol2.faith > Y ? 1.1 : 1) * (s.camp ? (s.pop < 15 ? .72 : s.pop < 45 ? .6 : .48) : 1);
+      const f = .3 * capF * s.foodRatio * s.foodRatio * (age < 35 ? 1 : age < 40 ? .6 : .25) * modern * (pol2.faith > Y ? 1.1 : 1) * (s.fertileUntil > Y ? 1.7 : 1) * (s.camp ? (s.pop < 15 ? .72 : s.pop < 45 ? .6 : .48) : 1);
       if (R() < f) births.push([i, spS]);
     }
     // the poor and hungry go looking for a better life
@@ -230,7 +230,7 @@ function peopleYear() {
     addEv(p.uid[i], Ev.FLED, s.id, best.id); s.moved += fam.length;
   }
 }
-function marry(m: number, w: number) { const p = P(); p.spouse[m] = p.uid[w]; p.spouse[w] = p.uid[m]; p.spouseSl[m] = w; p.spouseSl[w] = m; addEv(p.uid[m], Ev.MARRIED, p.uid[w]); addEv(p.uid[w], Ev.MARRIED, p.uid[m]); }
+export function marry(m: number, w: number) { const p = P(); p.spouse[m] = p.uid[w]; p.spouse[w] = p.uid[m]; p.spouseSl[m] = w; p.spouseSl[w] = m; addEv(p.uid[m], Ev.MARRIED, p.uid[w]); addEv(p.uid[w], Ev.MARRIED, p.uid[m]); }
 
 // ---------- the yearly tick ----------
 export function tick(visual: boolean) {
@@ -260,31 +260,10 @@ export function tick(visual: boolean) {
 }
 
 // ---------- a fresh world ----------
-export function startWorld(seed: number, origin: number) {
+// The Earth starts empty: people only appear where a god drops them.
+export function startWorld(seed: number) {
   S.seed = seed; seedRng(seed); S.year = START_YEAR; deriveTerrain();
-  const order = ORIGINS.map((_, k) => k).filter(k => k !== origin); order.unshift(origin);
-  for (const k of order) {
-    const [, lon, lat] = ORIGINS[k]; const t0 = lonlatToTile(lon, lat); let x0 = t0 % W, y0 = (t0 / W) | 0; let site = -1;
-    let bs = -1e9; // the best camping ground near the named homeland
-    for (let dy = -9; dy <= 9; dy++) for (let dx = -9; dx <= 9; dx++) { const x = x0 + dx, y = y0 + dy; if (x < 2 || y < 2 || x >= W - 2 || y >= H - 2 || dx * dx + dy * dy > 81) continue; const i = y * W + x; if (!landOk(i) || S.biome[i] === Bi.MOUNT || S.river[i] || isWater(S.biome[i]) || nearSett(x, y, 8)) continue; const sc = siteScore(x, y, false) - Math.hypot(dx, dy) * .3; if (sc > bs) { bs = sc; site = i; } }
-    if (site < 0) continue; x0 = site % W; y0 = (site / W) | 0;
-    const cu = newCulture(null); const pol = newPolity(null, cu.id); updateGov(pol); const s = newSett(pol, cu.id, x0, y0); pol.capital = s.id; S.nAlive++;
-    // a band: a handful of families and their elders
-    const fams = k === origin ? 6 : ri(4, 6); let chief = -1;
-    for (let f = 0; f < fams; f++) {
-      const fam = newFamily(cu.id); const age = ri(20, 40);
-      const m = spawn(s, age, 1, fam), w = spawn(s, age - ri(0, 6), 0, fam); marry(m, w);
-      for (let c = ri(0, 3); c > 0; c--) { const k2 = spawn(s, ri(0, 14), R() < .5 ? 0 : 1, fam, P().uid[m], P().uid[w]); void k2; }
-      if (R() < .5) spawn(s, ri(55, 68), R() < .5 ? 0 : 1, fam);
-      if (chief < 0 || R() < .3) chief = R() < .5 ? m : w;
-    }
-    for (const i of [...Array(P().hi).keys()]) if (P().alive[i] && P().sett[i] === s.id) s.res.push(i);
-    s.pop = s.res.length; setRuler(pol, chief, 'first'); s.founder = P().uid[chief]; addEv(P().uid[chief], Ev.FOUNDED, s.id);
-    sHist(s, `The ${cu.name} made camp here under ${fullName(chief)}.`);
-  }
-  S.player = 0; rebuildGrid(); recomputeOwn(); recordHistory();
-  for (const s of S.setts) s.stock[Gd.FORAGE] = s.pop;
-  const pol = S.pols[0]; log(pol, `${cTokCap(pol)}, a band of ${S.setts[0].pop} hunter-gatherers led by ${pLinkSlot(P().slot(pol.ruler))}, made camp at ${sTok(S.setts[0])}.`, 1);
+  S.player = -1; rebuildGrid(); recomputeOwn(); recordHistory();
 }
 setDeathHook(uid => { for (const pol of S.pols) if (pol.alive && pol.ruler === uid) { succeed(pol, uid); break; } });
 setPolLink(id => S.pols[id] ? cTok(S.pols[id]) : '');

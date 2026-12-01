@@ -50,7 +50,7 @@ const CRAFT_ORDER = [Jb.SMELTER, Jb.POTTER, Jb.WEAVER, Jb.BRICKMAKER, Jb.TOOLMAK
 export function economy(s: Settlement, p: Polity) {
   const T = p.techs, st = s.st, pr = s.price, stock = s.stock, prod = s.prod.fill(0), dem = s.demand.fill(0), sup0 = s.supply; for (let g = 0; g < NG; g++) sup0[g] = Math.max(0, stock[g]);
   const E = s.jobSkill, inc = s.jobInc.fill(0), marg = s.jobMarg.fill(0);
-  const toolB = 1 + .3 * s.toolsRatio, bless = s.blessUntil > S.year ? 1.6 : 1, dr = drought(s);
+  const toolB = 1 + .3 * s.toolsRatio, bless = (s.blessUntil > S.year ? 1.6 : 1) * (s.rainUntil > S.year ? 1.25 : 1) * (s.blightUntil > S.year ? .3 : 1), dr = drought(s);
   s.soil=clamp(s.soil+.002*(1-s.soil)-.0006*Math.min(2,E[Jb.FARMER]/Math.max(1,st.fert)),.62,1);
   s.woodland=clamp(s.woodland+.003*(1-s.woodland)-.001*Math.min(2,E[Jb.WOODCUTTER]/Math.max(1,st.wood)),.35,1);
   const machB = T.has('industry') ? 1 + .5 * clamp(stock[Gd.MACHINERY] / (E[Jb.FARMER] * .05 + 1), 0, 1) : 1;

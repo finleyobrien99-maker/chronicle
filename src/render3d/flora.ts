@@ -37,6 +37,7 @@ export class Flora {
     parent.add(...this.meshes);
   }
   hide() { for (const m of this.meshes) m.count = 0; this.key = ''; }
+  reset() { this.key = ''; }
   update(cx: number, cy: number, distance: number, version: number) {
     if (distance > .1) { this.hide(); return; }
     const R = Math.round(Math.max(12, Math.min(38, distance / .0031 * 1.7)));

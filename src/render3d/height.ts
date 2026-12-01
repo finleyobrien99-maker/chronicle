@@ -49,6 +49,21 @@ export function initHeights() {
   }
 }
 const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const tileOf = (x: number, y: number) => Math.max(0, Math.min(H - 1, y)) * W + (((x % W) + W) % W);
+/** A god reshaped these tiles: refresh the height field around them. */
+export function updateHeights(tiles: number[]) {
+  const b = earth.biome, e = earth.elev, touched = new Set<number>();
+  for (const t of tiles) { const x = t % W, y = (t / W) | 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) touched.add(tileOf(x + dx, y + dy)); }
+  for (const i of touched) { const wet = isWater(b[i]); land[i] = wet ? 0 : 1; elevF[i] = e[i] / 255; if (!wet) dispH[i] = LAND0 + elevF[i] * RELIEF; }
+  for (const i of touched) {
+    if (!isWater(b[i])) continue;
+    if (b[i] !== Bi.LAKE) { dispH[i] = 0; continue; }
+    // a new crater lake sits a little under its lowest shore
+    const x = i % W, y = (i / W) | 0; let lo = Infinity;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const n = tileOf(x + dx, y + dy); if (!isWater(b[n])) lo = Math.min(lo, dispH[n]); else if (b[n] !== Bi.LAKE) lo = 0; }
+    dispH[i] = lo === Infinity ? 0 : Math.max(0, lo - .00015);
+  }
+}
 
 // distance from water to land (for sea colour) and the river lines, drawn once
 export function surfaceTextures() {

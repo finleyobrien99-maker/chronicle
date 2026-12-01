@@ -16,8 +16,8 @@ starting the next. Thorough and correct is better than wide and shallow.
 1. Pull the latest `main` from `github.com/finleyobrien99-maker/chronicle`. Another agent (Claude) has just
    reworked the god powers and the start of the game. **The Earth now starts empty**: people only exist where
    the player drops them with the "Drop people" power (`godAct('spawn', tile, 0, size)` in `src/sim/god.ts`).
-   - If `startWorld` still takes an `origin` argument when you pull, the rework hasn't landed yet. Work on top
-     of whatever `main` has, but write your test harness so it can seed people with `godAct('spawn', ...)`.
+   For tests, `classicStart(seed)` in `tools/seed.ts` drops a small band at every historic homeland in
+   `ORIGINS`, which gives you the old busy world. `tools/simtest.ts` and `tools/replaytest.ts` already use it.
 2. Read `AGENTS.md`, `README.md` (file map) and `ROADMAP.md` (milestone table, row "A4 / B3 · War and
    aftermath"). They are short. Follow them.
 3. Run `npm install`, `npm run build`, `npx tsx tools/replaytest.ts 320` and `npm run simtest -- 2000 250`.
@@ -212,8 +212,7 @@ Each phase lists what it must do and how to check it's done.
 ## 5. Test harness you must write
 
 `tools/wartest.ts`, run with `npx tsx tools/wartest.ts <seed> <years>`. Load the Earth the same way
-`tools/simtest.ts` does. Seed people by calling `godAct('spawn', lonlatToTile(lon, lat), 0, 100)` at every
-entry of `ORIGINS` in `src/shared/data.ts`, then run the years. Every 250 years, print:
+`tools/simtest.ts` does, seed people with `classicStart(seed)` from `tools/seed.ts`, then run the years. Every 250 years, print:
 
 - the year, people, living peoples, era counts, and ms per year
 - wars started and ended (with reason and peace-term counts), battles, sieges started, fallen, lifted and

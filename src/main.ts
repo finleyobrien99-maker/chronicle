@@ -1,8 +1,8 @@
 import './ui/style.css';
-import { W, H, N, ACTS, BIOME_NAME, BLD_NAME, RES_NAMES, JOBS, Bd } from './shared/data';
+import { W, H, N, ACTS, BIOME_NAME, BLD_NAME, RES_NAMES, JOBS, Bd, type Act } from './shared/data';
 import { G, type Walker } from './state';
 import { MapView } from './render/map';
-import { paneAtlas, atlasResults, paneJournal, paneYou, paneSett, panePerson, paneChron, paneNotables, paneBuilding, startScreen, yearStr, fmt, tok } from './ui/panes';
+import { paneAtlas, atlasResults, paneJournal, panePowers, paneSett, panePerson, paneChron, paneNotables, paneBuilding, startScreen, yearStr, fmt, tok } from './ui/panes';
 
 const $ = <T extends HTMLElement = HTMLElement>(q: string) => document.querySelector(q) as T;
 const map = new MapView($('#cv'));
@@ -85,13 +85,19 @@ worker.onmessage = e => {
   const m = e.data;
   if (m.type === 'reply') { const f = waiting.get(m.qid); waiting.delete(m.qid); f?.(m.data); return; }
   if (m.type !== 'frame') return;
-  G.year = m.year; G.player = m.player; G.people = m.people; G.born = m.born; G.died = m.died; G.gods = m.gods; G.me = m.me; G.yps = m.yps;
+  G.year = m.year; G.player = m.player; G.people = m.people; G.born = m.born; G.died = m.died; G.me = m.me; G.yps = m.yps;
   G.pols = []; for (const p of m.pols) { G.pols[p.id] = p; G.polCol[p.id] = p.col; }
   G.droughts=m.droughts;
   G.setts.clear(); for (const [id, x, y, pop, p, camp, name,culture,belief,plague] of m.setts) G.setts.set(id, { id, x, y, pop, p, camp: !!camp, name,culture,belief,plague });
   G.settSorted = [...G.setts.values()].sort((a, b) => b.pop - a.pop);
   for (let k = 0; k < m.di.length; k++) { const i = m.di[k]; G.bT[i] = m.dt[k]; G.bE[i] = m.de[k]; G.lvl[i] = m.dl[k]; map.setPix(i); }
   if (m.di.length) G.bVer++;
+  // land a god reshaped
+  if (m.terra?.length) {
+    const t = m.terra as Int32Array, tiles: number[] = [];
+    for (let k = 0; k < t.length; k += 4) { const i = t[k]; G.earth.biome[i] = t[k + 1]; G.earth.elev[i] = t[k + 2]; G.earth.river[i] = t[k + 3]; tiles.push(i); }
+    map.terrainChanged(tiles); globe?.terrainChanged(tiles);
+  }
   if (m.own) { G.own = m.own; map.terrDirty = true; }
   if(globeActive)globe?.traffic.accept(m.trav);
   for (const t of m.trav) { const back = t.kind === 'caravan' && Math.random() < .5; G.trav.push({ path: t.path, p: back ? t.path.length - 1 : 0, dir: back ? -1 : 1, sp: t.kind === 'army' ? 9 : t.kind === 'settlers' ? 5 : 4, kind: t.kind, col: t.col }); }
@@ -129,7 +135,7 @@ async function refresh(force = false) {
     refreshAtlas();
     return;
   }
-  if (tab === 'you') html = paneYou(G.me);
+  if (tab === 'you') html = panePowers(G.me, aim?.id ?? '', spawnSize);
   else if (tab === 'inspect') { if (G.selS >= 0) paneData = await ask({ kind: 'sett', id: G.selS }); html = paneSett(G.selS >= 0 ? paneData : null); }
   else if (tab === 'journal') html = paneJournal();
   else if (tab === 'person') { const d = G.selP ? await ask({ kind: 'person', id: G.selP }) : null; html = d ? panePerson(d) : `<button class="back" data-view="journal">← Bookmarked lives</button><h2>Lost to history</h2><p>This person's records have faded.</p>${G.bookmarks.has(G.selP) ? `<button data-bookmark="${G.selP}">Remove bookmark</button>` : ''}`; }
@@ -166,42 +172,49 @@ $('#pane').addEventListener('click', e => {
   }
   const a = t.closest('[data-act]') as HTMLElement | null; if (a) return startAct(a.dataset.act!);
   const f = t.closest('[data-f]') as HTMLElement | null; if (f) { filter = f.dataset.f!; chronDirty = true; refresh(true); return; }
-  if (t.id === 'nextDay') { worker.postMessage({ type: 'refill' }); setTimeout(() => refresh(true), 150); return; }
   if (t.id === 'adopt') { worker.postMessage({ type: 'adopt', id: +t.dataset.polity! }); toast('You now watch over this people.'); setTimeout(() => setTab('you'), 200); return; }
-  if (t.id === 'touch') { doAct('genius', -1, +t.dataset.u!); return; }
+  const pa = t.closest<HTMLElement>('[data-pact]'); if (pa) { doAct(pa.dataset.pact!, -1, +pa.dataset.u!); return; }
+  const sz = t.closest<HTMLElement>('[data-size]'); if (sz) { setSize(+sz.dataset.size!); return; }
 });
 $('#pane').addEventListener('keydown', e => { if ((e as KeyboardEvent).key === 'Enter' && linkClick(e)) e.preventDefault(); });
 
-// ---------- god actions ----------
-let aim: (typeof ACTS)[number] | null = null;
+// ---------- god powers: pick a tool, then click the world as often as you like ----------
+let aim: Act | null = null, spawnSize = 100, firstDrop = true;
+function aimText() {
+  if (!aim) return '';
+  const what = aim.t === 'person' ? 'zoom right in and click a person' : aim.t === 'sett' ? 'click a town' : aim.t === 'tile' ? 'click anywhere' : 'click on land';
+  return `${aim.icon} ${aim.n}: ${what}`;
+}
 function startAct(id: string) {
   closeHistory();
-  const a = ACTS.find(x => x.id === id)!; if (G.gods.left <= 0) return;
-  if (a.t === 'none') { doAct(id, -1, 0); return; }
-
-  endAim(); aim = a; $('#aimTxt').textContent = `${a.n}: ${a.t === 'own' ? 'click one of your settlements' : a.t === 'foreign' ? 'click a foreign settlement' : a.t === 'any' ? 'click any settlement' : a.t === 'person' ? 'zoom in and click one of your people' : 'click a spot on the map'}`;
-  $('#aim').hidden = false; $('#cv').classList.add('aim');
-  if (a.t === 'person' || a.t === 'own') { const s = G.setts.get(G.pols[G.player]?.capital ?? -1); if (s) { focusPlace(s.x, s.y, Math.max(map.cam.z, a.t === 'person' ? 12 : 7)); if(globeActive && a.t==='person') globe?.camera.focus(s.x,s.y,.04); } }
+  const a = ACTS.find(x => x.id === id)!;
+  if (aim?.id === id) { endAim(); return; }
+  aim = a; $('#aimTxt').textContent = aimText();
+  $('#aimSizes').hidden = a.id !== 'spawn';
+  $('#aim').hidden = false; $('#cv').classList.add('aim'); $('#globe').classList.add('aim');
+  map.aimR = a.r ?? 0; if (globe) globe.aimR = a.r ?? 0;
+  if (a.t === 'person') toast('Zoom right in until you can see people walking about, then click one.');
+  refresh(true);
 }
-let proposedTile=-1;
-$('#confirmAct').onclick=async()=>{
-  if(!aim || proposedTile<0)return;
-  const button=$<HTMLButtonElement>('#confirmAct');button.disabled=true;
-  try{await doAct(aim.id,proposedTile,0);}finally{button.disabled=false;}
-};
-function endAim() { proposedTile=-1; globe?.targetTile(-1); $('#confirmAct').hidden=true; aim = null; $('#aim').hidden = true; $('#cv').classList.remove('aim'); }
+function endAim() { globe?.targetTile(-1); if (globe) globe.aimR = 0; map.aimR = 0; aim = null; $('#aim').hidden = true; $('#cv').classList.remove('aim'); $('#globe').classList.remove('aim'); refresh(true); }
 async function doAct(id: string, tile: number, uid: number) {
-  const r = await ask({ type: 'god', id, tile, uid }); toast(r.msg || (r.ok ? 'Done.' : 'Nothing happened.'));
-  if (r.ok) { endAim(); if (id === 'quake') map.shakeT = performance.now(); if (id === 'genius' && uid) openPerson(uid); else refresh(true); }
+  const r = await ask({ type: 'god', id, tile, uid, size: spawnSize });
+  if (r.msg) toast(r.msg); else if (!r.ok) toast('Nothing happened.');
+  if (!r.ok) return;
+  if (['quake', 'meteor', 'volcano'].includes(id)) { map.shakeT = performance.now(); globe?.shake(); }
+  if (id === 'spawn' && firstDrop) {
+    firstDrop = false;
+    if (!speed) { setSpeed(2); setTimeout(() => toast('Time is running. Keep dropping people wherever you like, or pick another power.'), 4600); }
+  }
+  if (id === 'hero' && uid) openPerson(uid); else refresh(true);
 }
 $('#aimX').onclick = endAim;
+function setSize(n: number) { spawnSize = n; document.querySelectorAll<HTMLElement>('#aimSizes button').forEach(x => x.classList.toggle('on', +x.dataset.size! === n)); refresh(true); }
+$('#aimSizes').onclick = e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-size]'); if (b) setSize(+b.dataset.size!); };
 
 // ---------- map interaction ----------
 map.onClick = (tile, uid) => {
-  if (aim) { if (aim.t === 'person') { if (uid) doAct(aim.id, tile, uid); else toast('Zoom right in and click on a person.'); } else if(globeActive){
-      proposedTile=tile;globe?.targetTile(tile);$('#confirmAct').hidden=false;
-      $('#aimTxt').textContent=aim.n+' · '+BIOME_NAME[G.earth.biome[tile]];
-    } else doAct(aim.id, tile, uid); return; }
+  if (aim) { if (aim.t === 'person') { if (uid) doAct(aim.id, tile, uid); else toast('Zoom right in and click on a person.'); } else doAct(aim.id, tile, uid); return; }
   if (uid) { openPerson(uid); return; }
   // zoomed in on a building: open it (the town centre stands for the whole town)
   const bt = G.bT[tile], near = globeActive ? (globe?.camera.distance ?? 9) < .14 : map.cam.z >= 6;
@@ -211,6 +224,7 @@ map.onClick = (tile, uid) => {
   if (best >= 0) openSett(best, false);
 };
 map.onHover = tile => {
+  if (aim && globeActive) globe?.targetTile(tile);
   const h = $('#hover'); if (tile < 0) { h.textContent = ''; return; } const b = G.earth.biome[tile];
   const parts = [BIOME_NAME[b]]; if (G.earth.river[tile]) parts.push('river'); const r = RES_NAMES.filter(([bit]) => G.earth.res[tile] & bit).map(([, n]) => n); if (r.length) parts.push(r.join(', '));
   if (G.bT[tile]) parts.push(BLD_NAME[G.bT[tile]].toLowerCase()); const p = G.own[tile] >= 0 ? G.pols[G.own[tile]] : null;
@@ -246,7 +260,7 @@ $('#toast').addEventListener('click', linkClick);
 function frame(now: number) { if (globeActive) globe?.draw(now); else map.draw(now); if (G.started && tab !== 'chron') refresh(); else if (G.started && chronDirty) refresh(); requestAnimationFrame(frame); }
 async function boot() {
   await loadEarth(); requestAnimationFrame(frame);
-  const o = $('#intro'); o.innerHTML = startScreen(); o.hidden = false; $('#wstat').textContent = 'Pick a homeland';
+  const o = $('#intro'); o.innerHTML = startScreen(); o.hidden = false; $('#wstat').textContent = 'An empty Earth';
   if (map.cw > 900) map.cam.x -= 230 / map.cam.z; // keep the Americas out from under the start panel
   const slotStatus=ask({type:'slot',action:'status'});
   o.onclick = async e => {
@@ -260,10 +274,12 @@ async function boot() {
       if(capital) focusPlace(capital.x,capital.y,9);
       setTab('you'); return;
     }
-    const b = (e.target as HTMLElement).closest('[data-o]') as HTMLElement | null; if (!b) return; const origin = +b.dataset.o!; o.hidden = true;
-    worker.postMessage({ type: 'init', seed: (Math.random() * 1e9) | 0, origin, biome: G.earth.biome, elev: G.earth.elev, river: G.earth.river, res: G.earth.res });
-    G.started = true; $('#saveWorld').hidden = false; $('#viewMode').hidden = false; setSpeed(2);
-    const wait = () => { const s = G.setts.get(G.pols[0]?.capital ?? -1); if (s) { map.centreOn(s.x, s.y, 9); setTab('you'); } else setTimeout(wait, 100); }; wait();
+    if (!(e.target as HTMLElement).closest('#begin')) return; o.hidden = true;
+    // an empty Earth: people only appear where you drop them
+    worker.postMessage({ type: 'init', seed: (Math.random() * 1e9) | 0, biome: G.earth.biome, elev: G.earth.elev, river: G.earth.river, res: G.earth.res });
+    G.started = true; $('#saveWorld').hidden = false; $('#viewMode').hidden = false; setSpeed(0);
+    setTab('you'); startAct('spawn');
+    toast('The Earth is empty. Pick how many people, then click on land to drop them.');
   };
   const status=await slotStatus;
   if(status.exists && !o.hidden)o.insertAdjacentHTML('afterbegin','<button id="resume" class="go">Resume saved world</button>');

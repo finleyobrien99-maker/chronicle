@@ -1,4 +1,5 @@
 // The simulation runs here, off the main thread, so the map stays smooth however busy history gets.
+import { recomputeOwn } from './tiles';
 import { N } from '../shared/data';
 import { S } from './state';
 import { tick, startWorld } from './sim';
@@ -23,8 +24,11 @@ function frame(force = false) {
   const newLogs = S.logs.slice(Math.max(0, S.logs.length - (S.logSeq - logSent))); logSent = S.logSeq;
   const trav = S.travellers.slice(travSent); S.travellers.length = 0; travSent = 0;
   let people = 0; people = S.ppl.count;
-  post({ type: 'frame', year: S.year, player: S.player, people, born: S.born, died: S.died, setts, pols, droughts:S.droughts, di, dt, de, dl, own, logs: newLogs, trav, gods: S.gods, yps: paused ? 0 : yps, me: playerView() },
-    [di.buffer, dt.buffer, de.buffer, dl.buffer, ...(own ? [own.buffer] : [])]);
+  // land a god reshaped: [tile, biome, elevation, river] for each
+  const td = S.terraDirty; S.terraDirty = []; const terra = new Int32Array(td.length * 4);
+  td.forEach((i, k) => { terra[k * 4] = i; terra[k * 4 + 1] = S.biome[i]; terra[k * 4 + 2] = S.elev[i]; terra[k * 4 + 3] = S.river[i]; });
+  post({ type: 'frame', year: S.year, player: S.player, people, born: S.born, died: S.died, setts, pols, droughts:S.droughts, di, dt, de, dl, own, terra, logs: newLogs, trav, yps: paused ? 0 : yps, me: playerView() },
+    [di.buffer, dt.buffer, de.buffer, dl.buffer, terra.buffer, ...(own ? [own.buffer] : [])]);
 }
 function loop() {
   if (!ready) return; const now = performance.now(); const dt = Math.min(.25, (now - last) / 1000); last = now;
@@ -52,11 +56,10 @@ self.onmessage = (e: MessageEvent) => {
     }
     case 'init': {
       S.biome.set(m.biome); S.elev.set(m.elev); S.river.set(m.river); S.res.set(m.res);
-      startWorld(m.seed, m.origin); ready = true; frame(true); last = performance.now(); loop(); break;
+      startWorld(m.seed); ready = true; frame(true); last = performance.now(); loop(); break;
     }
     case 'speed': yps = m.yps; paused = m.yps === 0; break;
-    case 'god': { const r = godAct(m.id, m.tile, m.uid); post({ type: 'reply', qid: m.qid, data: r }); frame(true); break; }
-    case 'refill': S.gods.left = 5; S.gods.day++; frame(true); break;
+    case 'god': { const r = godAct(m.id, m.tile, m.uid, m.size); if (S.needOwn) recomputeOwn(); post({ type: 'reply', qid: m.qid, data: r }); frame(true); break; }
     case 'adopt': S.player = m.id; S.ownDirty = true; frame(true); break;
     case 'q': {
       let data: any = null;
