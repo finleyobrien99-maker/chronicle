@@ -3,7 +3,7 @@ import { epithets, titles } from './people';
 import { restoreRng, rngState } from './rng';
 import { lvl, markDirty, rebuildGrid } from './tiles';
 
-const version = 6;
+const version = 7;
 export function checkpoint(bookmarks: Map<number, string>) {
   return { version, state: S, rng: rngState(), titles, epithets, bookmarks };
 }

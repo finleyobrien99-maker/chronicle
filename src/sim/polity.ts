@@ -1,5 +1,7 @@
 // Peoples and states: rulers are real people, succession follows real family lines,
 // knowledge is discovered by real people, and wars kill real soldiers.
+import { openWar,explainWar,makePeace,score,treatyYear } from './treaties';
+export { makePeace } from './treaties';
 import { muster } from './war';
 import { TECHS, ERAS, ERASTEP, Gd, Jb, Ev, Dc, R_HORSE, Bd, W } from '../shared/data';
 import { S, F_NOTABLE, F_INVENTOR, F_GENERAL, F_VETERAN, key, log, sHist, sTok, type Polity, type Settlement, type Rel, type Culture } from './state';
@@ -38,7 +40,7 @@ export function newPolity(parent: Polity | null, culture: number): Polity {
 }
 export function getRel(a: number, b: number): Rel {
   const k = key(a, b); let r = S.rels.get(k);
-  if (!r) { r = { truce:-1000000, warsFought:0, r: 0, war: false, weary: 0, since: 0, border: 0, trade: 0, att: -1, gen: -1, met: false }; S.rels.set(k, r); }
+  if (!r) { r = { current:-1,reason:'',pact:false,truce:-1000000, warsFought:0, r: 0, war: false, weary: 0, since: 0, border: 0, trade: 0, att: -1, gen: -1, met: false }; S.rels.set(k, r); }
   return r;
 }
 function titleFor(p: Polity, female: boolean) {
@@ -128,7 +130,7 @@ export function polityYear(p: Polity) {
   const L = p.list; if (!p.alive) return;
   if (!L.length) {
     p.alive = false; log(p, `${cTokCap(p)} have vanished from history.`, S.player === p.id ? 2 : 1);
-    for (const o of p.wars) { S.pols[o].wars.delete(p.id); getRel(p.id, o).war = false; } p.wars.clear();
+    for (const o of [...p.wars]) makePeace(p,S.pols[o],'white peace'); p.wars.clear();
     if (S.player === p.id) { // your people live on through their descendants, or whoever took their land
       const kin = (q: Polity) => { let c: Polity | undefined = q; for (let g = 0; c && g < 40; g++) { if (c.parent === p.id) return true; c = S.pols[c.parent]; } return false; };
       const heirs = S.pols.filter(q => q.alive && q.list.length && (kin(q) || q.culture === p.culture)).sort((a, b) => b.pop - a.pop);
@@ -190,7 +192,7 @@ function civilWar(p: Polity, cap: Settlement) {
   const h = foeHere ? foe : spokesman>=0 && S.ppl.sett[spokesman]===take[0].id ? spokesman : bestCommoner(nc, take[0], 25); if (h >= 0) { setRuler(nc, h, 'rebel'); epithets.set(S.ppl.uid[h], 'the Rebel'); }
   S.needOwn = true;
   log(p, `Civil war! ${h >= 0 ? pLinkSlot(h) : 'Rebels'} led ${take.length} settlements to break away from ${cTok(p)}, forming ${cTok(nc)}.`, 2);
-  const r = getRel(p.id, nc.id); r.r = -80; r.met = true; p.contacts.add(nc.id); nc.contacts.add(p.id); declare(r, p, nc);
+  const r = getRel(p.id, nc.id); r.r = -80; r.met = true; p.contacts.add(nc.id); nc.contacts.add(p.id); startWar(p,nc,'civil war');
 }
 
 // ---------- diplomacy and war ----------
@@ -210,9 +212,15 @@ export function computeContacts() {
   }
   for (const [k, r] of S.rels) r.border = border.get(k) || 0;
 }
-export function startWar(att:Polity,def:Polity,reason='border pressure') { const rel=getRel(att.id,def.id);if(!rel.war)declare(rel,att,def,att);void reason; }
-export function declare(r: Rel, a: Polity, b: Polity, instigator?:Polity) {
+export function startWar(att:Polity,def:Polity,reason=explainWar(att,def)) {
+  const rel=getRel(att.id,def.id);if(att===def || !att.alive || !def.alive || rel.war)return;
+  declare(rel,att,def,att,reason);
+  for(const id of def.contacts){const ally=S.pols[id];if(id===att.id || !ally.alive || !getRel(def.id,id).pact)continue;
+    const other=getRel(id,att.id);if(!other.war && other.truce<=S.year)declare(other,ally,att,ally,'a defensive pact');}
+}
+export function declare(r: Rel, a: Polity, b: Polity, instigator?:Polity,reason?:string) {
   const att = instigator ?? (traitAggr(a.ruler) >= traitAggr(b.ruler) ? a : b), def = att === a ? b : a;
+  openWar(att,def,reason??explainWar(att,def));
   r.warsFought++; r.war = true; r.weary = 0; r.since = S.year; r.att = att.id; a.wars.add(b.id); b.wars.add(a.id);
   const force=muster(att,def);muster(def,att);
   r.gen=force?.commander??0;const g=S.ppl.slot(r.gen);
@@ -220,15 +228,17 @@ export function declare(r: Rel, a: Polity, b: Polity, instigator?:Polity) {
   log(att, `${rulerRef(att) ? rulerRef(att) + ' of ' : ''}${cTok(att)} declared war on ${cTok(def)}${g >= 0 ? `. ${pLinkSlot(g)} leads the army` : ''}.`, me ? 2 : (att.gov === 'empire' || def.gov === 'empire' ? 1 : 0));
 }
 export function diplomacy() {
+  treatyYear();
   for (const [k, r] of S.rels) {
     const A = S.pols[Math.floor(k / 4096)], B = S.pols[k % 4096]; if (!A || !B || !A.alive || !B.alive) { r.war = false; continue; }
     if (!A.contacts.has(B.id) && !r.war) { r.r *= .98; continue; }
     const ag = traitAggr(A.ruler) + traitAggr(B.ruler);
     r.r += -r.border * .12 + r.trade * .35 - ag * .35 + (R() - .5) * 3 - (A.culture !== B.culture ? .15 : 0); r.r = clamp(r.r * .993, -100, 100);
-    if (!r.war) { if (S.year>=r.truce && r.r < -40 && R() < .025 * (1 + Math.max(0, ag)) && A.era >= 1 && B.era >= 1) declare(r, A, B); }
+    if (!r.war) { if(r.r>55 && r.trade>0)r.pact=true;if(r.r<15)r.pact=false;
+      if (S.year>=r.truce && r.r < -40 && R() < .009*(1+Math.max(0,ag)) && A.wars.size<2 && B.wars.size<2) {const attacker=ag>0 && traitAggr(A.ruler)>=traitAggr(B.ruler)?A:B;startWar(attacker,attacker===A?B:A);} }
     else {
       r.weary++; if(r.weary%6===0){muster(A,B);muster(B,A);}
-      if (r.war && (R() < r.weary / 220 || !A.list.length || !B.list.length)) { r.war = false; A.wars.delete(B.id); B.wars.delete(A.id); r.truce=S.year+Math.min(35,5+r.weary); r.r = -Math.min(32,5+r.warsFought*2); log(A, `${cTokCap(A)} and ${cTok(B)} made peace after ${S.year - r.since} years of war.`, A.id === S.player || B.id === S.player ? 1 : 0); }
+      const w=S.wars[r.current];if(w && (!A.list.length || !B.list.length || (r.weary>=4 && R()<Math.min(.42,r.weary/180+Math.abs(score(w))*.026))))makePeace(A,B);
     }
   }
 }

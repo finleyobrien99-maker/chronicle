@@ -76,7 +76,7 @@ export interface Settlement {
   foodRatio: number; wealth: number; budget: number; labour: number; hist: [number, string][]; routes: number; ftrade: number;
   soil:number; woodland:number; grievance:number; speaker:number; quarantine:number;
   guilds: number[]; lastFire: number; debtors: number; owed: number;
-  majority:number;
+  formerOwner:number; majority:number;
   council: number[]; reserve:number; relief:number; lastRelief:number;
   raided: number; walls: boolean; plagueY: number; plagueName: string; blessUntil: number; lastFam: number; toolsRatio: number;
   avgInc: number; foodPrice: number; taxIn: number; queueLen: number; tradeProfit: number; res: number[]; foodNeed: number; moved: number;
@@ -90,12 +90,14 @@ export interface Polity {
 }
 export interface Guild { id: number; sett: number; job: number; name: string; master: number; founded: number; purse: number; alive: boolean; hall: number; closed: boolean }
 export interface Culture { id: number; lang: Lang; name: string; lexicon:string[]; parent: number; male: number[]; female: number[]; founded: number }
-export interface Rel { truce:number; warsFought:number; r: number; war: boolean; weary: number; since: number; border: number; trade: number; att: number; gen: number; met: boolean }
+export interface Rel { current:number; reason:string; pact:boolean; truce:number; warsFought:number; r: number; war: boolean; weary: number; since: number; border: number; trade: number; att: number; gen: number; met: boolean }
 export interface Route { a: number; b: number; path: number[]; dead?: boolean }
 export interface Traveller { path: number[]; kind: 'caravan' | 'settlers' | 'army'; col: [number, number, number] }
 export interface LogEntry { y: number; p: number; t: string; imp: number }
 
 export const S = {
+  warStats:{raised:0,enlisted:0,largest:0,sieges:0,fallen:0,lifted:0,relieved:0,conquests:0,revolts:0,refugees:0,deaths:0,battles:0},
+  wars:[] as import('./treaties').WarRecord[],treaties:[] as import('./treaties').Treaty[],activeTreaties:[] as import('./treaties').Treaty[],
   armies:[] as import('./war').Army[], nextArmy:1,
   history: [] as import('../shared/history').HistoricalFrame[],
   seed: 1, year: 0, player: -1,

@@ -25,7 +25,7 @@ export function newSett(p: Polity, culture: number, x: number, y: number): Settl
     id: S.setts.length, name: word(S.cults[culture].lang, R() < .5 ? 2 : 3), polity: p.id, culture, x, y, tile: y * W + x, founded: S.year, founder: 0, alive: true,
     camp: !p.techs.has('agriculture'), pop: 0, adults: 0, households: 0, blds: [], nCore: 0, coreR: 1, st: mkStats(), foodRatio: 1, wealth: 0, budget: 0, labour: 10,
     soil:1, woodland:1, grievance:0, speaker:0, quarantine:-1000000, guilds: [], lastFire: -1e9, debtors: 0, owed: 0,
-    majority:0, council:[], reserve:0, relief:0, lastRelief:-1e9,
+    formerOwner:-1,majority:0, council:[], reserve:0, relief:0, lastRelief:-1e9,
     hist: [], routes: 0, ftrade: 0, raided: -1e9, walls: false, plagueY: -1e9, plagueName: '', blessUntil: -1e9, lastFam: -1e9, toolsRatio: 0,
     avgInc: 1, foodPrice: 1, taxIn: 0, queueLen: 0, tradeProfit: 0, res: [], foodNeed: 0, moved: 0,
   } as unknown as Settlement;
@@ -33,7 +33,7 @@ export function newSett(p: Polity, culture: number, x: number, y: number): Settl
   const i = s.tile; if (S.bT[i]) ruinAt(i, true); setB(i, Bd.CENTRE, s, p.era);
   return s;
 }
-function moveTo(i: number, s: Settlement) { const p = P(); const old = S.setts[p.sett[i]]; if (old) old.pop--; p.sett[i] = s.id; s.pop++; s.res.push(i); }
+export function moveTo(i: number, s: Settlement) { const p = P(); const old = S.setts[p.sett[i]]; if (old) old.pop--; p.sett[i] = s.id; s.pop++; s.res.push(i); }
 /** Pull whole families (couples plus their young children) out of a settlement. */
 function takeFamilies(s: Settlement, frac: number, leader: number) {
   const p = P(), want = Math.max(4, Math.round(s.pop * frac)), out = new Set<number>(); const res = s.res.filter(i => p.alive[i] && p.sett[i] === s.id);
@@ -232,7 +232,7 @@ function peopleYear() {
     addEv(p.uid[i], Ev.FLED, s.id, best.id); s.moved += fam.length;
   }
 }
-function marry(m: number, w: number) { const p = P(); p.spouse[m] = p.uid[w]; p.spouse[w] = p.uid[m]; p.spouseSl[m] = w; p.spouseSl[w] = m; addEv(p.uid[m], Ev.MARRIED, p.uid[w]); addEv(p.uid[w], Ev.MARRIED, p.uid[m]); }
+export function marry(m: number, w: number) { const p = P(); p.spouse[m] = p.uid[w]; p.spouse[w] = p.uid[m]; p.spouseSl[m] = w; p.spouseSl[w] = m; addEv(p.uid[m], Ev.MARRIED, p.uid[w]); addEv(p.uid[w], Ev.MARRIED, p.uid[m]); }
 
 // ---------- the yearly tick ----------
 export function tick(visual: boolean) {

@@ -22,12 +22,14 @@ function drawFood(s:Settlement, amount:number){
 export function muster(pol:Polity,enemy:Polity){
   const war=key(pol.id,enemy.id), p=S.ppl;
   if(S.armies.some(a=>a.war===war && a.polity===pol.id && a.status!=='disbanded'))return;
+  const record=S.wars[S.rels.get(war)?.current??-1];
   let home:Settlement|undefined,target:Settlement|undefined,closest=Infinity;
   for(const s of pol.list){
     if(!s.alive || s.polity!==pol.id || s.adults<4)continue;
     for(const t of enemy.list){
       if(!t.alive || t.polity!==enemy.id)continue;
-      const distance=(s.x-t.x)**2+(s.y-t.y)**2;
+      let distance=(s.x-t.x)**2+(s.y-t.y)**2;
+      if(record?.attacker===pol.id && t.id===record.target && record.aim!=='raid')distance*=.25;
       if(distance<closest){home=s;target=t;closest=distance;}
     }
   }
@@ -53,7 +55,7 @@ export function muster(pol:Polity,enemy:Polity){
   const supply=drawFood(home,slots.length*2.5);
   home.price[Gd.GRAIN]*=1+Math.min(.12,supply/Math.max(1,home.pop)*.2);
   const a:Army={id,polity:pol.id,commander:p.uid[commander],soldiers,home:home.id,x:home.x,y:home.y,path,step:0,goal:target.id,supply,morale:.85,strength:slots.length,status:'mustering',war,raised:S.year,veterans:false,loot:0,equipment:weapons/slots.length};
-  S.armies.push(a);
+  S.armies.push(a);S.warStats.raised++;S.warStats.enlisted+=soldiers.length;S.warStats.largest=Math.max(S.warStats.largest,soldiers.length);
   log(pol,`${pLink(a.commander)} mustered ${soldiers.length} people in ${sTok(home)} for a march to ${sTok(target)}.`,pol.id===S.player?1:0);
   return a;
 }
@@ -117,6 +119,7 @@ export function armyYear(){
     if(a.status==='fighting'){
       const t=S.setts[a.goal];
       for(const uid of a.soldiers)addEv(uid,Ev.BATTLE,t.id);
+      const rel=S.rels.get(a.war),w=S.wars[rel?.current??-1];if(w)(a.polity===w.attacker?w.a:w.b).wins++;
       a.veterans=true;sHist(t,`An army led by ${pLink(a.commander)} fought here.`);returnHome(a);continue;
     }
     march(a,ration);

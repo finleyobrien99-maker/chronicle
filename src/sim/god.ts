@@ -6,7 +6,7 @@ import { R, ri, pick } from './rng';
 import { PLAGUE_A, PLAGUE_B } from './names';
 import { addEv, die, makeNotable, pLinkSlot, fullName } from './people';
 import { ruinAt, nearSett, settsNear, lineTiles, landOk, placeBuilding } from './tiles';
-import { cTok, cTokCap, getRel, declare } from './polity';
+import { cTok, cTokCap, getRel, startWar } from './polity';
 import { newSett, plagueHit } from './sim';
 
 export function godAct(id: string, tile: number, uid: number): { ok: boolean; msg: string } {
@@ -46,7 +46,7 @@ export function godAct(id: string, tile: number, uid: number): { ok: boolean; ms
     case 'fury': {
       if (!s || s.polity === S.player) return { ok: false, msg: 'Pick a settlement that belongs to another people.' };
       const o = S.pols[s.polity], r = getRel(S.player, o.id); pol.fury = S.year + 30; r.r = -100; r.met = true; pol.contacts.add(o.id); o.contacts.add(S.player);
-      if (!r.war) { declare(r, pol, o); r.att = S.player; } msg = `Divine fury filled the hearts of ${cTok(pol)} against ${cTok(o)}.`; break;
+      if (!r.war) startWar(pol,o,'divine fury'); msg = `Divine fury filled the hearts of ${cTok(pol)} against ${cTok(o)}.`; break;
     }
     case 'plague': if (!s) return { ok: false, msg: 'Pick a settlement.' }; plagueHit(s, `the ${pick(PLAGUE_A)} ${pick(PLAGUE_B)}`, true); msg = ''; break;
     case 'quake': {
