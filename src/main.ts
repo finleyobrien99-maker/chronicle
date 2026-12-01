@@ -2,11 +2,66 @@ import './ui/style.css';
 import { W, H, N, ACTS, BIOME_NAME, BLD_NAME, RES_NAMES, JOBS } from './shared/data';
 import { G, type Walker } from './state';
 import { MapView } from './render/map';
-import { paneYou, paneSett, panePerson, paneChron, paneNotables, startScreen, yearStr, fmt, tok } from './ui/panes';
+import { paneAtlas, atlasResults, paneJournal, paneYou, paneSett, panePerson, paneChron, paneNotables, startScreen, yearStr, fmt, tok } from './ui/panes';
 
 const $ = <T extends HTMLElement = HTMLElement>(q: string) => document.querySelector(q) as T;
 const map = new MapView($('#cv'));
 const worker = new Worker(new URL('./sim/worker.ts', import.meta.url), { type: 'module' });
+let globe: import('./render3d/scene').Globe | undefined;
+let globeActive = false;
+function flatView() {
+  if (aim) endAim();
+  closeHistory();$('#history').hidden=true; $('#layers').hidden=true; $('#borders').hidden=true; globeActive = false; $('#globe').hidden = true; $('#viewMode').textContent = '3D Earth';
+}
+function focusPlace(x:number, y:number, zoom:number) {
+  map.centreOn(x,y,zoom);
+  if (globeActive) globe?.camera.focus(x,y);
+}
+$('#layers').onchange=e=>{
+  if(!globe)return;
+  globe.layer=(e.target as HTMLSelectElement).value;
+  if(globe.layer==='shocks')toast('Gold land marks drought. Red settlements had plague in the last three years.');
+  if(globe.layer==='belief')toast('Colours group settlements by their most common teaching. Grey marks no recorded teaching.');
+  if(globe.layer==='culture')toast('Settlements of the same culture share a colour.');
+};
+let historyRevision=0;
+function closeHistory(){
+  historyRevision++; if(globe)globe.setHistory(undefined);
+  $('#timeline').hidden=true; $<HTMLButtonElement>('#borders').disabled=false;
+}
+async function scrub(){
+  if(!globe)return;
+  const rev=++historyRevision;
+  const f=await ask({kind:'past',id:Number($<HTMLInputElement>('#historicalFrame').value)});
+  if(!f || rev!==historyRevision || !globeActive)return;
+  globe.setHistory(f); $('#historicalYear').textContent=yearStr(f.year)+' · '+fmt(f.population)+' people';
+}
+$('#history').onclick=async()=>{
+  if(!$('#timeline').hidden){closeHistory();return;}
+  endAim();setSpeed(0);
+  const count=await ask({kind:'history'});
+  if(!globeActive || !count)return;
+  const slider=$<HTMLInputElement>('#historicalFrame');
+  slider.max=String(count-1); slider.value=slider.max;
+  $('#timeline').hidden=false; scrub();
+};
+$('#historicalFrame').oninput=scrub;
+$('#live').onclick=closeHistory;
+$('#borders').onclick=()=>{if(globe){globe.borders=!globe.borders;$('#borders').setAttribute('aria-pressed',String(globe.borders));}};
+$('#viewMode').onclick = async () => {
+  if (globeActive) { flatView(); return; }
+  const button = $<HTMLButtonElement>('#viewMode');
+  button.disabled = true;
+  try {
+    if (!globe) {
+      const { Globe } = await import('./render3d/scene');
+      globe = new Globe($('#globe'), (tile,uid) => map.onClick(tile,uid), tile => map.onHover(tile),
+        (x,y,r) => ask({kind:'walkers',x0:x-r,x1:x+r,y0:y-r,y1:y+r,max:1600,priority:[G.selP,...G.bookmarks.keys()]}));
+    }
+    globeActive = true; $('#history').hidden=false; $('#layers').hidden=false; $('#borders').hidden=false; $('#globe').hidden = false; button.textContent = 'Flat map';
+  } catch { toast('3D Earth requires WebGL 2. You can keep playing on the flat map.'); }
+  finally { button.disabled = false; }
+};
 let qid = 0; const waiting = new Map<number, (d: any) => void>();
 const ask = (m: any) => new Promise<any>(res => { const id = ++qid; waiting.set(id, res); worker.postMessage({ ...m, type: m.type ?? 'q', qid: id }); });
 
@@ -26,10 +81,12 @@ worker.onmessage = e => {
   if (m.type !== 'frame') return;
   G.year = m.year; G.player = m.player; G.people = m.people; G.born = m.born; G.died = m.died; G.gods = m.gods; G.me = m.me; G.yps = m.yps;
   G.pols = []; for (const p of m.pols) { G.pols[p.id] = p; G.polCol[p.id] = p.col; }
-  G.setts.clear(); for (const [id, x, y, pop, p, camp, name] of m.setts) G.setts.set(id, { id, x, y, pop, p, camp: !!camp, name });
+  G.droughts=m.droughts;
+  G.setts.clear(); for (const [id, x, y, pop, p, camp, name,culture,belief,plague] of m.setts) G.setts.set(id, { id, x, y, pop, p, camp: !!camp, name,culture,belief,plague });
   G.settSorted = [...G.setts.values()].sort((a, b) => b.pop - a.pop);
   for (let k = 0; k < m.di.length; k++) { const i = m.di[k]; G.bT[i] = m.dt[k]; G.bE[i] = m.de[k]; G.lvl[i] = m.dl[k]; map.setPix(i); }
   if (m.own) { G.own = m.own; map.terrDirty = true; }
+  if(globeActive)globe?.traffic.accept(m.trav);
   for (const t of m.trav) { const back = t.kind === 'caravan' && Math.random() < .5; G.trav.push({ path: t.path, p: back ? t.path.length - 1 : 0, dir: back ? -1 : 1, sp: t.kind === 'army' ? 9 : t.kind === 'settlers' ? 5 : 4, kind: t.kind, col: t.col }); }
   if (G.trav.length > 400) G.trav.splice(0, G.trav.length - 400);
   if (m.logs.length) { G.logs.push(...m.logs); if (G.logs.length > 4000) G.logs.splice(0, 1000); for (const l of m.logs) if (l.p === G.player && l.imp >= 1 && G.started) toast(l.t); chronDirty = true; }
@@ -39,20 +96,48 @@ worker.onmessage = e => {
 
 // ---------- sidebar ----------
 let tab = 'you', filter = 'all', chronDirty = true, paneData: any = null, lastPane = 0, notablesFor = -1, notablesData: any = null;
+let revision = 0, lastHTML = '', atlasQuery = '', atlasMine = false, atlasPage = 0, lastResults = '';
+function refreshAtlas() {
+  const results = atlasResults(atlasQuery, atlasMine, atlasPage);
+  atlasPage = results.page;
+  if (results.html !== lastResults) {
+    $('#atlasResults').innerHTML = results.html;
+    lastResults = results.html;
+  }
+  document.querySelectorAll<HTMLElement>('[data-scope]').forEach(b => {
+    const active = (b.dataset.scope === 'mine') === atlasMine;
+    b.classList.toggle('on', active);
+    b.setAttribute('aria-pressed', String(active));
+  });
+}
 async function refresh(force = false) {
   const now = performance.now(); if (!force && now - lastPane < 700) return; lastPane = now;
-  const P = $('#pane'); const top = P.scrollTop; let html = '';
+  const P = $('#pane'); const request = ++revision; let html = '';
+  if (tab === 'atlas') {
+    if (!$('#atlasSearch')) {
+      P.innerHTML = paneAtlas();
+      $<HTMLInputElement>('#atlasSearch').value = atlasQuery;
+      lastResults = '';
+    }
+    refreshAtlas();
+    return;
+  }
   if (tab === 'you') html = paneYou(G.me);
   else if (tab === 'inspect') { if (G.selS >= 0) paneData = await ask({ kind: 'sett', id: G.selS }); html = paneSett(G.selS >= 0 ? paneData : null); }
-  else if (tab === 'person') { const d = G.selP ? await ask({ kind: 'person', id: G.selP }) : null; html = panePerson(d); }
+  else if (tab === 'journal') html = paneJournal();
+  else if (tab === 'person') { const d = G.selP ? await ask({ kind: 'person', id: G.selP }) : null; html = d ? panePerson(d) : `<button class="back" data-view="journal">← Bookmarked lives</button><h2>Lost to history</h2><p>This person's records have faded.</p>${G.bookmarks.has(G.selP) ? `<button data-bookmark="${G.selP}">Remove bookmark</button>` : ''}`; }
   else if (tab === 'chron') { if (!chronDirty && !force) return; html = paneChron(filter); chronDirty = false; }
   else if (tab === 'notables') { const id = notablesFor >= 0 ? notablesFor : G.player; const [pol, list] = await Promise.all([ask({ kind: 'polity', id }), ask({ kind: 'notables', id })]); notablesData = list; html = paneNotables(pol, notablesData); }
-  P.innerHTML = html; P.scrollTop = top;
+  if (request === revision && html !== lastHTML) { P.innerHTML = html; lastHTML = html; }
 }
-function setTab(t: string) { tab = t; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', (b as HTMLElement).dataset.tab === t)); $('#pane').scrollTop = 0; chronDirty = true; refresh(true); }
+function setTab(t: string) { tab = t; lastHTML = ''; const active = t === 'inspect' ? 'atlas' : t === 'person' ? 'journal' : t; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', (b as HTMLElement).dataset.tab === active)); $('#pane').scrollTop = 0; chronDirty = true; refresh(true); }
+$('#pane').addEventListener('input', e => {
+  const input = e.target as HTMLInputElement;
+  if (input.id === 'atlasSearch') { atlasQuery = input.value; atlasPage = 0; refreshAtlas(); }
+});
 $('#tabs').onclick = e => { const b = (e.target as HTMLElement).closest('[data-tab]') as HTMLElement | null; if (b) setTab(b.dataset.tab!); };
 function openPerson(uid: number) { G.selP = uid; setTab('person'); }
-function openSett(id: number, fly = true) { G.selS = id; const s = G.setts.get(id); if (s && fly) map.centreOn(s.x, s.y, Math.max(map.cam.z, 7)); setTab('inspect'); }
+function openSett(id: number, fly = true) { G.selS = id; const s = G.setts.get(id); if (s && fly) focusPlace(s.x, s.y, Math.max(map.cam.z, 7)); setTab('inspect'); }
 function linkClick(e: Event) {
   const el = (e.target as HTMLElement).closest('[data-p],[data-s],[data-c],[data-pc]') as HTMLElement | null; if (!el) return false;
   if (el.dataset.p) openPerson(+el.dataset.p); else if (el.dataset.s) openSett(+el.dataset.s); else if (el.dataset.c || el.dataset.pc) { notablesFor = +(el.dataset.c ?? el.dataset.pc!); setTab('notables'); }
@@ -60,10 +145,20 @@ function linkClick(e: Event) {
 }
 $('#pane').addEventListener('click', e => {
   if (linkClick(e)) return; const t = e.target as HTMLElement;
+  const b = t.closest<HTMLElement>('button');
+  if (b?.dataset.view) { setTab(b.dataset.view); return; }
+  if (b?.dataset.scope) { atlasMine = b.dataset.scope === 'mine'; atlasPage = 0; refreshAtlas(); return; }
+  if (b?.dataset.page) { atlasPage = Math.max(0, atlasPage + Number(b.dataset.page)); refreshAtlas(); return; }
+  if (b?.dataset.bookmark) {
+    const uid = Number(b.dataset.bookmark);
+    if (G.bookmarks.has(uid)) G.bookmarks.delete(uid);
+    else if (b.dataset.name) G.bookmarks.set(uid, b.dataset.name);
+    refresh(true); return;
+  }
   const a = t.closest('[data-act]') as HTMLElement | null; if (a) return startAct(a.dataset.act!);
   const f = t.closest('[data-f]') as HTMLElement | null; if (f) { filter = f.dataset.f!; chronDirty = true; refresh(true); return; }
   if (t.id === 'nextDay') { worker.postMessage({ type: 'refill' }); setTimeout(() => refresh(true), 150); return; }
-  if (t.id === 'adopt') { worker.postMessage({ type: 'adopt', id: +t.dataset.c! }); toast('You now watch over this people.'); setTimeout(() => setTab('you'), 200); return; }
+  if (t.id === 'adopt') { worker.postMessage({ type: 'adopt', id: +t.dataset.polity! }); toast('You now watch over this people.'); setTimeout(() => setTab('you'), 200); return; }
   if (t.id === 'touch') { doAct('genius', -1, +t.dataset.u!); return; }
 });
 $('#pane').addEventListener('keydown', e => { if ((e as KeyboardEvent).key === 'Enter' && linkClick(e)) e.preventDefault(); });
@@ -71,13 +166,21 @@ $('#pane').addEventListener('keydown', e => { if ((e as KeyboardEvent).key === '
 // ---------- god actions ----------
 let aim: (typeof ACTS)[number] | null = null;
 function startAct(id: string) {
+  closeHistory();
   const a = ACTS.find(x => x.id === id)!; if (G.gods.left <= 0) return;
   if (a.t === 'none') { doAct(id, -1, 0); return; }
-  aim = a; $('#aimTxt').textContent = `${a.n}: ${a.t === 'own' ? 'click one of your settlements' : a.t === 'foreign' ? 'click a foreign settlement' : a.t === 'any' ? 'click any settlement' : a.t === 'person' ? 'zoom in and click one of your people' : 'click a spot on the map'}`;
+
+  endAim(); aim = a; $('#aimTxt').textContent = `${a.n}: ${a.t === 'own' ? 'click one of your settlements' : a.t === 'foreign' ? 'click a foreign settlement' : a.t === 'any' ? 'click any settlement' : a.t === 'person' ? 'zoom in and click one of your people' : 'click a spot on the map'}`;
   $('#aim').hidden = false; $('#cv').classList.add('aim');
-  if (a.t === 'person' || a.t === 'own') { const s = G.setts.get(G.pols[G.player]?.capital ?? -1); if (s) map.centreOn(s.x, s.y, Math.max(map.cam.z, a.t === 'person' ? 12 : 7)); }
+  if (a.t === 'person' || a.t === 'own') { const s = G.setts.get(G.pols[G.player]?.capital ?? -1); if (s) { focusPlace(s.x, s.y, Math.max(map.cam.z, a.t === 'person' ? 12 : 7)); if(globeActive && a.t==='person') globe?.camera.focus(s.x,s.y,.04); } }
 }
-function endAim() { aim = null; $('#aim').hidden = true; $('#cv').classList.remove('aim'); }
+let proposedTile=-1;
+$('#confirmAct').onclick=async()=>{
+  if(!aim || proposedTile<0)return;
+  const button=$<HTMLButtonElement>('#confirmAct');button.disabled=true;
+  try{await doAct(aim.id,proposedTile,0);}finally{button.disabled=false;}
+};
+function endAim() { proposedTile=-1; globe?.targetTile(-1); $('#confirmAct').hidden=true; aim = null; $('#aim').hidden = true; $('#cv').classList.remove('aim'); }
 async function doAct(id: string, tile: number, uid: number) {
   const r = await ask({ type: 'god', id, tile, uid }); toast(r.msg || (r.ok ? 'Done.' : 'Nothing happened.'));
   if (r.ok) { endAim(); if (id === 'quake') map.shakeT = performance.now(); if (id === 'genius' && uid) openPerson(uid); else refresh(true); }
@@ -86,7 +189,10 @@ $('#aimX').onclick = endAim;
 
 // ---------- map interaction ----------
 map.onClick = (tile, uid) => {
-  if (aim) { if (aim.t === 'person') { if (uid) doAct(aim.id, tile, uid); else toast('Zoom right in and click on a person.'); } else doAct(aim.id, tile, uid); return; }
+  if (aim) { if (aim.t === 'person') { if (uid) doAct(aim.id, tile, uid); else toast('Zoom right in and click on a person.'); } else if(globeActive){
+      proposedTile=tile;globe?.targetTile(tile);$('#confirmAct').hidden=false;
+      $('#aimTxt').textContent=aim.n+' · '+BIOME_NAME[G.earth.biome[tile]];
+    } else doAct(aim.id, tile, uid); return; }
   if (uid) { openPerson(uid); return; }
   const o = G.own[tile]; let best = -1, bd = (18 / map.cam.z) ** 2; const x = tile % W, y = (tile / W) | 0;
   for (const s of G.setts.values()) { const d = (s.x - x) ** 2 + (s.y - y) ** 2; if (d < bd || (o >= 0 && s.p === o && d < 260 && d < bd * 4)) { bd = d; best = s.id; } }
@@ -106,28 +212,49 @@ map.onWalkersWanted = async (x0, y0, x1, y1) => {
 };
 
 // ---------- top bar ----------
+let speed = 2, resumeSpeed = 2;
 const SPEEDS = [0, 2, 10, 40, 150];
 $('#speed').onclick = e => { const b = (e.target as HTMLElement).closest('[data-sp]') as HTMLElement | null; if (b) setSpeed(+b.dataset.sp!); };
-function setSpeed(i: number) { worker.postMessage({ type: 'speed', yps: SPEEDS[i] }); document.querySelectorAll('#speed button').forEach(b => b.classList.toggle('on', +(b as HTMLElement).dataset.sp! === i)); }
-$('#zin').onclick = () => map.zoomAt(1.6, map.cw / 2, map.ch / 2); $('#zout').onclick = () => map.zoomAt(1 / 1.6, map.cw / 2, map.ch / 2);
-$('#home').onclick = () => { const s = G.setts.get(G.pols[G.player]?.capital ?? -1); if (s) map.centreOn(s.x, s.y, Math.max(map.cam.z, 8)); };
-$('#newWorld').onclick = () => location.reload();
-addEventListener('keydown', e => { if (e.key === 'Escape') endAim(); if (e.key === ' ' && e.target === document.body) { e.preventDefault(); setSpeed(G.yps ? 0 : 2); } });
+function setSpeed(i: number) { if(i && globe?.history)closeHistory(); speed = i; if (i) resumeSpeed = i; worker.postMessage({ type: 'speed', yps: SPEEDS[i] }); document.querySelectorAll('#speed button').forEach(b => b.classList.toggle('on', +(b as HTMLElement).dataset.sp! === i)); }
+$('#zin').onclick = () => globeActive ? globe?.camera.zoom(1.6) : map.zoomAt(1.6, map.cw / 2, map.ch / 2); $('#zout').onclick = () => globeActive ? globe?.camera.zoom(1 / 1.6) : map.zoomAt(1 / 1.6, map.cw / 2, map.ch / 2);
+$('#home').onclick = () => { const s = G.setts.get(G.pols[G.player]?.capital ?? -1); if (s) focusPlace(s.x, s.y, Math.max(map.cam.z, 8)); };
+$('#saveWorld').onclick = async () => {
+  const button=$<HTMLButtonElement>('#saveWorld'); button.disabled=true;
+  try {
+    const result=await ask({type:'slot',action:'save',bookmarks:G.bookmarks});
+    toast(result.ok?'World saved in this browser.':'Could not save. Check available browser storage.');
+  } finally { button.disabled=false; }
+};
+$('#newWorld').onclick = () => { if (!G.started || confirm('Leave this world? Progress since your last save will be lost.')) location.reload(); };
+addEventListener('keydown', e => { if (e.key === 'Escape') endAim(); if (e.key === ' ' && e.target === document.body) { e.preventDefault(); setSpeed(speed ? 0 : resumeSpeed); } });
 let toastT = 0; function toast(t: string) { const el = $('#toast'); el.innerHTML = tok(t); el.classList.add('show'); clearTimeout(toastT); toastT = window.setTimeout(() => el.classList.remove('show'), 4500); }
 $('#toast').addEventListener('click', linkClick);
 
 // ---------- start ----------
-function frame(now: number) { map.draw(now); if (G.started && tab !== 'chron') refresh(); else if (G.started && chronDirty) refresh(); requestAnimationFrame(frame); }
+function frame(now: number) { if (globeActive) globe?.draw(now); else map.draw(now); if (G.started && tab !== 'chron') refresh(); else if (G.started && chronDirty) refresh(); requestAnimationFrame(frame); }
 async function boot() {
   await loadEarth(); requestAnimationFrame(frame);
   const o = $('#intro'); o.innerHTML = startScreen(); o.hidden = false; $('#wstat').textContent = 'Pick a homeland';
   if (map.cw > 900) map.cam.x -= 230 / map.cam.z; // keep the Americas out from under the start panel
-  o.onclick = e => {
+  const slotStatus=ask({type:'slot',action:'status'});
+  o.onclick = async e => {
+    if ((e.target as HTMLElement).id==='resume') {
+      o.inert=true;
+      const result=await ask({type:'slot',action:'load'});
+      if (!result.ok) { o.inert=false; toast('Could not open the saved world.'); return; }
+      G.bookmarks=result.bookmarks; G.started=true; o.hidden=true;
+      $('#saveWorld').hidden=false; $('#viewMode').hidden=false; setSpeed(0);
+      const capital=G.setts.get(G.pols[G.player]?.capital ?? -1);
+      if(capital) focusPlace(capital.x,capital.y,9);
+      setTab('you'); return;
+    }
     const b = (e.target as HTMLElement).closest('[data-o]') as HTMLElement | null; if (!b) return; const origin = +b.dataset.o!; o.hidden = true;
     worker.postMessage({ type: 'init', seed: (Math.random() * 1e9) | 0, origin, biome: G.earth.biome, elev: G.earth.elev, river: G.earth.river, res: G.earth.res });
-    G.started = true; setSpeed(2);
+    G.started = true; $('#saveWorld').hidden = false; $('#viewMode').hidden = false; setSpeed(2);
     const wait = () => { const s = G.setts.get(G.pols[0]?.capital ?? -1); if (s) { map.centreOn(s.x, s.y, 9); setTab('you'); } else setTimeout(wait, 100); }; wait();
   };
+  const status=await slotStatus;
+  if(status.exists && !o.hidden)o.insertAdjacentHTML('afterbegin','<button id="resume" class="go">Resume saved world</button>');
 }
 boot();
 void JOBS;

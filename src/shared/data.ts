@@ -107,7 +107,7 @@ export const T_AMBITIOUS = 1, T_CRUEL = 2, T_WISE = 4, T_PIOUS = 8, T_GREEDY = 1
 export const traitList = (mask: number) => TRAITS.filter((_, i) => mask & (1 << i));
 
 // life events (stored compactly, rendered into a life story)
-export const enum Ev { BORN, MARRIED, CHILD, JOB, MOVED, FOUNDED, RULER, INVENTED, BATTLE, WOUNDED, DIED, MASTER, RICH, WIDOWED, PRODIGY, EXODUS, PROPHET, HEIR, DEPOSED, CAPTURED, SURVIVED_PLAGUE, FAMINE }
+export const enum Ev { BORN, MARRIED, CHILD, JOB, MOVED, FOUNDED, RULER, INVENTED, BATTLE, WOUNDED, DIED, MASTER, RICH, WIDOWED, PRODIGY, EXODUS, PROPHET, HEIR, DEPOSED, CAPTURED, SURVIVED_PLAGUE, FAMINE, INHERITED, APPRENTICE, CONVERTED }
 export const DEATH_CAUSES = ['of old age', 'in childhood', 'of a fever', 'in childbirth', 'of hunger', 'of the plague', 'in battle', 'in a hunting accident', 'after a bad fall', 'of a winter sickness', 'of a wound that festered', 'of poison, some whisper', 'in an earthquake', 'peacefully in their sleep', 'at sea', 'of a weak heart'];
 export const enum Dc { OLD, CHILD, FEVER, CHILDBIRTH, HUNGER, PLAGUE, BATTLE, HUNT, FALL, WINTER, WOUND, POISON, QUAKE, SLEEP, SEA, HEART }
 

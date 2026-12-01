@@ -1,7 +1,7 @@
 // Merchants carry goods along roads from where they're cheap to where they're dear.
 import { NG, GOODS, Jb, W } from '../shared/data';
 import { S, key, log, sTok, type Settlement } from './state';
-import { R } from './rng';
+import { hash, R } from './rng';
 import { astar, addWear, settsNear } from './tiles';
 import { getRel, cTok } from './polity';
 
@@ -30,6 +30,7 @@ export function newRoutes() {
 export function tradeYear(visual: boolean) {
   for (const r of S.routes) {
     const a = S.setts[r.a], b = S.setts[r.b]; if (!a.alive || !b.alive) { r.dead = true; continue; }
+    if(a.quarantine>S.year || b.quarantine>S.year)continue;
     if (a.polity !== b.polity && getRel(a.polity, b.polity).war) continue;
     const pa = S.pols[a.polity], pb = S.pols[b.polity];
     const speed = (pa.techs.has('wheel') ? 1.5 : 1) * (pa.techs.has('railways') && pb.techs.has('railways') ? 3 : 1) * (pa.techs.has('combustion') ? 2 : 1);
@@ -49,8 +50,16 @@ export function tradeYear(visual: boolean) {
       const profit = q * (to.price[g] * (1 - spoil) - from.price[g] * (1 + tc)); from.tradeProfit += profit / 2; to.tradeProfit += profit / 2; moved += q * from.price[g];
       from.demand[g] += q; to.supply[g] += q;
     }
+    if(moved>1 && a.culture!==b.culture && S.year%20===0){
+      const ca=S.cults[a.culture],cb=S.cults[b.culture];
+      const k=Math.floor(hash(a.id,b.id,S.year)*ca.lexicon.length);
+      if(hash(b.id,a.id,S.year)<.06){
+        const [speaker,listener]=a.pop>b.pop?[ca,cb]:[cb,ca];
+        listener.lexicon[k]=speaker.lexicon[k];
+      }
+    }
     const traffic = .2 + Math.min(3, moved / 25); for (const i of r.path) addWear(i, traffic);
-    if (visual && moved > 2 && R() < .15 && S.travellers.length < 300) S.travellers.push({ path: r.path, kind: 'caravan', col: [245, 232, 200] });
+    if (visual && moved > 2 && hash(S.year,r.a,r.b) < .15 && S.travellers.length < 300) S.travellers.push({ path: r.path, kind: 'caravan', col: [245, 232, 200] });
   }
   if (S.routes.some(r => r.dead)) {
     for (const r of S.routes) if (r.dead) { const a = S.setts[r.a], b = S.setts[r.b]; a.routes--; b.routes--; if (a.polity !== b.polity) { a.ftrade--; b.ftrade--; } }

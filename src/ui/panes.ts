@@ -30,6 +30,7 @@ export function paneYou(me: any) {
   <h3>Knowledge</h3>${p.tgt ? `<p class="note" style="margin:0 0 8px">Working towards <b class="ink">${esc(p.tgt.n.toLowerCase())}</b> · ${Math.min(99, Math.round(p.tgt.pct * 100))}%</p>` : ''}
   <div class="chips">${p.techs.map((t: string) => `<span class="chip">${esc(t)}</span>`).join('')}${p.next.map((t: string) => `<span class="chip nx">${esc(t)}</span>`).join('')}</div>
   <p class="note">Dashed ones are within reach. What they find next depends on their land, their numbers, their scholars and who they trade with.</p>
+  <h3>Rule</h3><div class="kv"><span>Claim</span><b>${esc(p.claim)}</b><span>Legitimacy</span><b>${Math.round(p.legitimacy*100)}%</b>${p.challenger ? `<span>Challenger</span><b>${tok(p.challenger)}</b>` : ''}</div>
   <h3>Neighbours</h3>${p.rels.length ? p.rels.map((r: any) => `<div class="rel">${capFirst(tok(r.tok))}${relTag(r)}</div>`).join('') : '<p class="note">No contact with other peoples yet.</p>'}
   <p style="margin-top:14px"><button data-s="${p.capitalId}">Show their capital</button> <button data-pc="${p.id}">Their notable people</button></p>`;
 }
@@ -39,15 +40,18 @@ export function paneSett(s: any) {
   const type = !s.alive ? 'Ruins' : s.camp ? 'Camp' : s.pop < 150 ? 'Village' : s.pop < 1500 ? 'Town' : s.pop < 15000 ? 'City' : 'Great city';
   const maxJ = Math.max(1, ...s.jobs.map((j: any) => j.n));
   const isMine = s.polityId === G.player;
-  return `<div class="hd"><h2>${esc(s.name)}</h2></div><p class="sub">${type} of ${tok(s.polity)}${s.capital ? ' · capital' : ''} · ${esc(s.culture)} people</p>
+  return `<button class="back" data-view="atlas">← Settlement atlas</button><div class="hd"><h2>${esc(s.name)}</h2></div><p class="sub">${type} of ${tok(s.polity)}${s.capital ? ' · capital' : ''} · ${esc(s.culture)} people</p>
   ${s.alive ? `<div class="stats"><div><b>${fmt(s.pop)}</b><span>people</span></div><div><b>${status(s.foodRatio)}</b><span>food at ${money(s.foodPrice)}× normal price</span></div><div><b>${money(s.avgInc)}</b><span>average earnings</span></div></div>
   <div class="kv"><span>Children</span><b>${s.kids}</b><span>Elders</span><b>${s.old}</b><span>Households</span><b>${s.households}</b><span>Founded</span><b>${yearStr(s.founded)}${s.founder ? ` by ${tok(s.founder)}` : ''}</b><span>Trade roads</span><b>${s.routes}</b>${s.ruler ? `<span>Ruled by</span><b>${tok(s.ruler)}</b>` : ''}</div>
-  ${!isMine && s.alive ? `<p><button class="go" id="adopt" data-c="${s.polityId}">Watch over this people</button></p>` : ''}
+  ${!isMine && s.alive ? `<p><button class="go" id="adopt" data-polity="${s.polityId}">Watch over this people</button></p>` : ''}
+  <h3>Town ledger</h3><div class="kv"><span>Taxes collected</span><b>${money(s.taxes)}</b><span>Local treasury</span><b>${money(s.budget)}</b><span>Discontent</span><b>${Math.round(s.grievance*100)}%${s.speaker ? ` · ${tok(s.speaker)}` : ''}</b><span>Soil condition</span><b>${Math.round(s.soil*100)}%</b><span>Woodland remaining</span><b>${Math.round(s.woodland*100)}%</b>${s.quarantine ? '<span>Quarantine</span><b>Trade roads closed</b>' : ''}</div>
+  ${s.council.length ? `<h3>Granary council</h3><p>${s.council.map(tok).join(', ')}</p><div class="kv"><span>Grain in reserve</span><b>${money(s.reserve)}</b><span>Relief this year</span><b>${money(s.relief)}</b></div>` : ''}
   <h3>Who does what</h3><div class="jobs">${s.jobs.sort((a: any, b: any) => b.n - a.n).map((j: any) => `<div class="jrow"><span class="jn"><i style="background:${j.col}"></i>${esc(j.name)}</span><span class="jb"><i style="width:${j.n / maxJ * 100}%;background:${j.col}"></i></span><span class="jv">${j.n}</span><span class="ji" title="yearly earnings per worker">${money(j.inc)}</span></div>`).join('')}</div>
   <p class="note">Last column: what a worker earns a year. People drift towards whatever pays best, so the jobs follow the prices.</p>
   <h3>Market</h3><table class="mkt"><thead><tr><th>Good</th><th>Price</th><th>Made/yr</th><th>In store</th></tr></thead><tbody>${s.goods.map((g: any) => { const r = g.price / g.base; return `<tr><td>${esc(g.name)}</td><td class="${r > 1.3 ? 'up' : r < .7 ? 'dn' : ''}">${money(g.price)}${r > 1.3 ? ' ▲' : r < .7 ? ' ▼' : ''}</td><td>${money(g.prod)}</td><td>${money(g.stock)}</td></tr>`; }).join('')}</tbody></table>
   <p class="note">▲ dear, ▼ cheap compared with normal. Merchants carry goods to wherever they fetch more.</p>
   ${s.blds.length ? `<h3>Built</h3><div class="chips">${s.blds.map((b: any) => `<span class="chip">${b.n} ${esc(b.name.toLowerCase())}</span>`).join('')}${s.walls ? '<span class="chip">walled</span>' : ''}</div>` : ''}
+  <h3>Local speech</h3><p class="note">${Math.round(s.sharedWords*100)}% of these everyday words match those of your people.</p><div class="kv">${s.words.map(([meaning,word]:string[])=>`<span>${esc(meaning)}</span><b>${esc(word)}</b>`).join('')}</div>
   <h3>Meet the people</h3><div class="plist">${s.people.map((p: any) => `<button data-p="${p.uid}"><span>${esc(p.name)} <small>${esc(p.title || p.job)}</small></span><small>${p.age}</small></button>`).join('')}</div>` : ''}
   <h3>Its story</h3>${s.hist.length ? `<ol class="log">${s.hist.map(([y, t]: [number, string]) => `<li><span class="y">${yearStr(y)}</span><span>${tok(t)}</span></li>`).join('')}</ol>` : '<p class="note">Nothing worth writing down yet.</p>'}`;
 }
@@ -56,11 +60,16 @@ export function panePerson(p: any) {
   if (!p) return `<div class="empty"><h2>People</h2><p>Click a name anywhere, or zoom right into a town and click someone walking about.</p></div>`;
   const fam = (label: string, v: string | string[]) => { const a = Array.isArray(v) ? v : v ? [v] : []; return a.length ? `<span>${label}</span><b>${a.map(tok).join(', ')}</b>` : ''; };
   const canTouch = p.alive && G.me?.pol?.id !== undefined && p.polity?.includes(`[[c:${G.player}:`) && G.gods.left > 0 && !(p.flags & 2);
-  return `<div class="hd"><h2>${esc(p.name)}</h2></div>
+  return `<button class="back" data-view="journal">← Bookmarked lives</button><div class="hd"><h2>${esc(p.name)}</h2></div>
   <p class="sub">${p.title ? esc(p.title) + ' · ' : ''}${p.alive ? `${esc(p.job)}, ${p.age}` : `${yearStr(p.born)} – ${yearStr(p.died)}, died ${esc(p.cause)} aged ${p.age}`}${p.sett ? ` · ${tok(p.sett)}` : ''}${p.polity ? `, ${tok(p.polity)}` : ''}</p>
   ${p.alive ? `<div class="stats"><div><b>${skillWord(p.skill)}</b><span>at their trade</span></div><div><b>${money(p.wealth)}</b><span>savings</span></div><div><b>${p.hunger ? 'Hungry' : p.health > .8 ? 'Healthy' : p.health > .5 ? 'Poorly' : 'Ill'}</b><span>health</span></div></div>` : ''}
   ${p.traits.length ? `<div class="chips" style="margin-bottom:10px">${p.traits.map((t: string) => `<span class="chip">${t}</span>`).join('')}${p.notable ? '<span class="chip nx">remembered by history</span>' : ''}</div>` : ''}
+  <button data-bookmark="${p.uid}" data-name="${esc(p.name)}" aria-pressed="${G.bookmarks.has(p.uid)}">${G.bookmarks.has(p.uid) ? "Remove bookmark" : "Bookmark this life"}</button>
   ${canTouch ? `<p><button class="go" id="touch" data-u="${p.uid}">Touch this soul (god action)</button></p>` : ''}
+  ${p.alive && p.lastHunger != null ? `<p class="note">Last went hungry in ${yearStr(p.lastHunger)}.${G.year - p.lastHunger <= 6 ? ' Food security weighs more heavily in migration decisions.' : ''}</p>` : ''}
+  ${p.belief?.founder ? `<h3>Belief</h3><p>${esc(p.belief.name)} · ${esc(p.belief.norm)}</p>` : ''}
+  ${p.flags & 64 ? '<p class="chip">Veteran</p>' : ''}
+  ${p.mentor ? `<h3>Apprenticeship</h3><p>Trained by ${tok(p.mentor)} · ${p.trust >= 4 ? 'trusted mentor' : 'mentor'}</p>` : ''}
   <h3>Family</h3><div class="kv">${fam('Parents', [p.father, p.mother].filter(Boolean))}${fam(p.spouseAlive ? 'Spouse' : 'Late spouse', p.spouse)}${fam('Children', p.children)}${fam('Siblings', p.siblings)}${fam('Grandparents', p.grandparents)}${!p.father && !p.mother && !p.spouse && !p.children.length ? '<span>Family</span><b>None remembered</b>' : ''}</div>
   <p class="note">${esc(p.culture)} by birth, of the ${esc(p.family)} family.</p>
   <h3>Life</h3>${p.story.length ? `<ol class="log">${p.story.map(([y, t]: [string, string]) => `<li><span class="y">${y}</span><span>${tok(t)}</span></li>`).join('')}</ol>` : '<p class="note">Most of this life has been lost to history.</p>'}`;
@@ -81,3 +90,37 @@ export function startScreen() {
   <div class="origins">${ORIGINS.map((o, k) => `<button data-o="${k}">${esc(o[0])}</button>`).join('')}</div><p class="note">Fertile river valleys tend to discover farming first. Cold or remote places make for a harder, stranger story.</p>`;
 }
 export { ERAS };
+
+export function paneJournal() {
+  const rows = Array.from(G.bookmarks, ([uid, name]) =>
+    `<button data-p="${uid}"><span>${esc(name)}</span><small>Read life →</small></button>`).join('');
+  const ruler = G.me?.pol?.ruler;
+  return `<div class="hd"><h2>Bookmarked lives</h2></div>
+    <p class="sub">Bookmark someone from their life story to follow them through this world.</p>
+    <div class="plist">${rows}</div>
+    ${!rows && ruler ? `<h3>Meet your ruler</h3><div class="plist"><button data-p="${ruler.uid}">${esc(ruler.name)} <small>${esc(ruler.title)}</small></button></div>` : ''}`;
+}
+
+export function paneAtlas() {
+  return `<div class="hd"><h2>Settlement atlas</h2></div>
+    <label class="atlas-search">Find a settlement or people<input type="search" id="atlasSearch" autocomplete="off"></label>
+    <div class="filters"><button data-scope="world">World</button><button data-scope="mine">My people</button></div>
+    <div id="atlasResults"></div>`;
+}
+
+export function atlasResults(query: string, mine: boolean, page: number) {
+  const term = query.trim().toLowerCase();
+  const matches = G.settSorted.filter(s => (!mine || s.p === G.player) &&
+    (s.name.toLowerCase().includes(term) || G.pols[s.p]?.name.toLowerCase().includes(term)));
+  const size = 20;
+  const last = Math.max(0, Math.ceil(matches.length / size) - 1);
+  page = Math.min(page, last);
+  const start = page * size;
+  const rows = matches.slice(start, start + size).map(s => {
+    const pol = G.pols[s.p];
+    return `<button data-s="${s.id}"><span><b>${esc(s.name)}</b><small>${esc(pol?.name ?? '')}${pol?.capital === s.id ? ' · capital' : ''}</small></span><span>${fmt(s.pop)}</span></button>`;
+  }).join('');
+  return { page, html: rows ? `<div class="atlas-caption"><span>${start + 1}–${Math.min(start + size, matches.length)} of ${matches.length}</span><span>Population ↓</span></div>
+    <div class="plist atlas-list">${rows}</div>${last ? `<div class="filters"><button data-page="-1" ${page === 0 ? 'disabled' : ''}>Previous</button><button data-page="1" ${page === last ? 'disabled' : ''}>Next</button></div>` : ''}`
+    : '<p class="note">No settlements match this search.</p>' };
+}

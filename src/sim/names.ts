@@ -25,6 +25,10 @@ export function word(L: Lang, n: number, end = true) {
   let w = ''; for (let i = 0; i < n; i++) w += pick(L.c) + pick(L.v) + (R() < .2 ? pick(L.c) : '');
   if (end) w += pick(L.e); return cap(clean(w, 11));
 }
+export const meanings=['water','grain','home','kin','road','earth'];
+export function intelligibility(a:string[],b:string[]){
+  return a.reduce((count,word,i)=>count+Number(word===b[i]),0)/Math.max(1,a.length);
+}
 export function personName(L: Lang, female: boolean) {
   let w = ''; const n = R() < .55 ? 1 : 2; for (let i = 0; i < n; i++) w += pick(L.c) + pick(L.v);
   w += R() < .6 ? pick(female ? L.fe : L.me) : (R() < .5 ? pick(L.c) : '');

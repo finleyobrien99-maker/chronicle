@@ -32,6 +32,12 @@ Bountiful harvest · Touch a soul (make someone a prodigy) · Send a prophet · 
 Earthquake · Rain of gold. Five a day. In single player there's a "Next day" button; multiplayer will refill them
 once a real day.
 
+## Playing this version
+
+Choose a homeland, then select **3D Earth** to orbit the planet. **My people** takes you to the capital. Zoom in to inspect individual residents, use **Atlas** to find a settlement, or open **Timeline** to revisit a recorded year. **Save** writes a checkpoint in this browser. Reload and select **Resume saved world** to continue.
+
+For a single-file edition, run `node tools/portable.mjs Chronicle.html` after installing dependencies. Open the resulting HTML file in Chrome or Edge. The worker, terrain and both renderers are embedded.
+
 ## Running it locally
 
 ```bash
@@ -65,12 +71,7 @@ Only needed if you change `tools/build_earth.py`. Put these in `tools/earthsrc/`
 
 ## Roadmap
 
-- [ ] Multiplayer: a server runs the world 24/7 in rounds; each player watches over one people with 5 actions a day
-- [ ] Save and load
-- [ ] Religion and culture: beliefs, schisms, languages drifting apart
-- [ ] Animals, seasons, climate shifts, disease that jumps between people and livestock
-- [ ] Ships, sea trade and overseas colonies
-- [ ] Bigger map detail when zoomed right in
+The current milestone pairs individual memory and apprenticeship with a heightmapped 3D Earth. The [development roadmap](ROADMAP.md) lists playable features, rendering budgets and the remaining milestones through deep-time replay and multiplayer.
 
 ## Credits
 

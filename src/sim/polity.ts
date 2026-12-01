@@ -1,8 +1,8 @@
 // Peoples and states: rulers are real people, succession follows real family lines,
 // knowledge is discovered by real people, and wars kill real soldiers.
-import { TECHS, ERAS, ERASTEP, Jb, Ev, Dc, R_HORSE, Bd, W } from '../shared/data';
-import { S, F_NOTABLE, F_INVENTOR, F_GENERAL, key, log, sHist, sTok, type Polity, type Settlement, type Rel, type Culture } from './state';
-import { R, ri, pick, clamp } from './rng';
+import { TECHS, ERAS, ERASTEP, Gd, Jb, Ev, Dc, R_HORSE, Bd, W } from '../shared/data';
+import { S, F_NOTABLE, F_INVENTOR, F_GENERAL, F_VETERAN, key, log, sHist, sTok, type Polity, type Settlement, type Rel, type Culture } from './state';
+import { hash, R, ri, pick, clamp } from './rng';
 import { newLang, mutateLang, word } from './names';
 import { addEv, makeNotable, pLinkSlot, pLink, titles, die, fullName, nameOfUid, epithets } from './people';
 import { lineTiles, ruinAt, settsNear } from './tiles';
@@ -17,12 +17,15 @@ function hsl(h: number, s: number, l: number): [number, number, number] { const 
 
 export function newCulture(parent: Culture | null): Culture {
   const lang = parent ? mutateLang(parent.lang) : newLang();
-  const c: Culture = { id: S.cults.length, lang, name: word(lang, 2, true), parent: parent ? parent.id : -1, male: [], female: [], founded: S.year };
+  const lexicon=parent?parent.lexicon.slice():Array.from({length:6},()=>word(lang,1));
+  if(parent)lexicon[ri(0,lexicon.length-1)]=word(lang,1);
+  const c: Culture = { lexicon, id: S.cults.length, lang, name: word(lang, 2, true), parent: parent ? parent.id : -1, male: [], female: [], founded: S.year };
   S.cults.push(c); return c;
 }
 export function newPolity(parent: Polity | null, culture: number): Polity {
   const h = (S.pols.length * 137.508 + S.seed % 360) % 360;
   const p: Polity = {
+    claim:'Founding',legitimacy:.75,challenger:0,
     id: S.pols.length, base: word(S.cults[culture].lang, 2), culture, col: hsl(h, .66, .58), techs: new Set(parent ? parent.techs : ['fire', 'tools']), era: parent ? parent.era : 0,
     ruler: 0, capital: -1, alive: true, founded: S.year, faith: -1e9, inspire: -1e9, fury: -1e9, rep: parent ? parent.rep : false, gov: '', parent: parent ? parent.id : -1,
     reign: { start: S.year, conq: 0, lost: 0, disc: 0, found: 0, built: 0 }, rp: 0, tgt: null, nS: 1, pop: 0, list: [], contacts: new Set(), wars: new Set(), treasury: 0, tax: 0,
@@ -32,7 +35,7 @@ export function newPolity(parent: Polity | null, culture: number): Polity {
 }
 export function getRel(a: number, b: number): Rel {
   const k = key(a, b); let r = S.rels.get(k);
-  if (!r) { r = { r: 0, war: false, weary: 0, since: 0, border: 0, trade: 0, att: -1, gen: -1, met: false }; S.rels.set(k, r); }
+  if (!r) { r = { truce:-1000000, warsFought:0, r: 0, war: false, weary: 0, since: 0, border: 0, trade: 0, att: -1, gen: -1, met: false }; S.rels.set(k, r); }
   return r;
 }
 function titleFor(p: Polity, female: boolean) {
@@ -40,6 +43,9 @@ function titleFor(p: Polity, female: boolean) {
 }
 export function setRuler(p: Polity, slot: number, how: string) {
   const P = S.ppl; p.ruler = P.uid[slot]; p.dynasty = P.family[slot]; makeNotable(slot); const t = titleFor(p, P.sex[slot] === 0); titles.set(p.ruler, t);
+  p.claim=how.includes('inherit')?'Blood succession':how.includes('elect')?'Election':how.includes('elder')?'Council choice':how==='rebel'?'Rebellion':how.includes('seized')?'Seizure':'Founding';
+  p.legitimacy=p.claim==='Seizure'||p.claim==='Rebellion'?.42:.78;
+  p.challenger=0;
   p.reign = { start: S.year, conq: 0, lost: 0, disc: 0, found: 0, built: 0 };
   addEv(p.ruler, Ev.RULER, p.id, p.era >= 2 ? 1 : 0); void how;
 }
@@ -92,7 +98,7 @@ function inventor(p: Polity, job: number) {
   if (!cands.length) for (const s of p.list) for (const i of s.res) if (P.alive[i] && S.year - P.born[i] >= 16) { cands.push(i); if (cands.length > 20) break; }
   if (!cands.length) return -1;
   // the curious and the gifted are likelier to stumble on something new
-  cands.sort((a, b) => (P.skill[b] + (P.traits[b] & 256 ? .5 : 0) + (P.flags[b] & 2 ? 2 : 0)) - (P.skill[a] + (P.traits[a] & 256 ? .5 : 0) + (P.flags[a] & 2 ? 2 : 0)) + (R() - .5));
+  cands.sort((a, b) => (P.skill[b] + (P.traits[b] & 256 ? .5 : 0) + (P.flags[b] & 2 ? 2 : 0)) - (P.skill[a] + (P.traits[a] & 256 ? .5 : 0) + (P.flags[a] & 2 ? 2 : 0)) + .2*(hash(P.uid[b],S.year,job)-hash(P.uid[a],S.year,job)));
   return cands[0];
 }
 export function learn(p: Polity, ti: number, spread: Polity | null) {
@@ -131,6 +137,16 @@ export function polityYear(p: Polity) {
   // money: taxes in, wages out
   p.tax = p.gov === 'band' ? 0 : p.gov === 'chiefdom' ? .05 : p.gov === 'republic' ? (p.era >= 7 ? .25 : .1) : p.gov === 'empire' ? .13 : .1;
   p.treasury += p.taxTotal * .6 - p.wageBill; p.treasury = Math.max(-50, p.treasury * .98); p.taxTotal = 0; p.wageBill = 0;
+  const grievance=L.reduce((total,s)=>total+s.grievance*s.pop,0)/Math.max(1,p.pop);
+  p.legitimacy=clamp(p.legitimacy*.97+.03*(.85-grievance)+(p.faith>S.year?.003:0),.05,1);
+  if(p.legitimacy<.58 && cap.speaker && cap.speaker!==p.ruler && S.ppl.slot(cap.speaker)>=0){
+    p.challenger=cap.speaker;
+    if(R()<(1-p.legitimacy)*grievance*.025){
+      const old=p.ruler,heir=S.ppl.slot(p.challenger);
+      setRuler(p,heir,'seized');addEv(old,Ev.DEPOSED,p.id,1);
+      log(p,`${pLink(p.ruler)} displaced ${pLink(old)} after households in ${sTok(cap)} challenged the levy.`,2);
+    }
+  }else p.challenger=0;
   // research: done by the whole people, sped up by scholars, genius and wise rulers
   const rs = rulerSlot(p); const wise = rs >= 0 && (S.ppl.traits[rs] & 4) ? 1.4 : 1;
   const popF = clamp(Math.log10(a.pop + a.spec * 3 + a.scholars * 25 + 10) - 1, .2, 4.6), insp = (p.inspire > S.year ? 4 : 1) * (p.prodigy > S.year ? 2 : 1);
@@ -150,14 +166,15 @@ export function polityYear(p: Polity) {
   updateGov(p);
   if (rulerSlot(p) < 0) succeed(p, p.ruler);
   if (p.rep && S.year - p.lastElect >= 10) { const h = bestCommoner(p, cap, 35); if (h >= 0 && S.ppl.uid[h] !== p.ruler) { setRuler(p, h, 'elected'); if (S.player === p.id) log(p, `${pLinkSlot(h)} was elected ${titles.get(S.ppl.uid[h])} of ${cTok(p)}.`, 0); } p.lastElect = S.year; }
-  if (p.nS >= 8 && R() < .0012 * (p.nS - 6) * (p.faith > S.year ? .25 : 1) && S.pols.filter(x => x.alive).length < 60) civilWar(p, cap);
+  if (p.nS >= 8 && R() < .0012 * (p.nS - 6) * (1+2*Math.max(...L.map(s=>s.grievance))) * (p.faith > S.year ? .25 : 1) && S.pols.filter(x => x.alive).length < 60) civilWar(p, cap);
 }
 function civilWar(p: Polity, cap: Settlement) {
-  const far = p.list.filter(s => s !== cap).sort((a, b) => Math.hypot(b.x - cap.x, b.y - cap.y) - Math.hypot(a.x - cap.x, a.y - cap.y));
+  const far = p.list.filter(s => s !== cap).sort((a, b) => Math.hypot(b.x - cap.x, b.y - cap.y) + 160*(b.grievance-a.grievance) - Math.hypot(a.x - cap.x, a.y - cap.y));
   const take = far.slice(0, Math.max(2, Math.floor(far.length * .35)));
   const nc = newPolity(p, take[0].culture); for (const t of take) { t.polity = nc.id; sHist(t, `Rose in rebellion against ${civName(p)}.`); }
   nc.capital = take[0].id; nc.nS = take.length; nc.list = take; p.list = p.list.filter(s => !take.includes(s)); updateGov(nc);
-  const h = bestCommoner(nc, take[0], 25); if (h >= 0) { setRuler(nc, h, 'rebel'); epithets.set(S.ppl.uid[h], 'the Rebel'); }
+  const spokesman=S.ppl.slot(take[0].speaker);
+  const h = spokesman>=0 && S.ppl.sett[spokesman]===take[0].id ? spokesman : bestCommoner(nc, take[0], 25); if (h >= 0) { setRuler(nc, h, 'rebel'); epithets.set(S.ppl.uid[h], 'the Rebel'); }
   S.needOwn = true;
   log(p, `Civil war! ${h >= 0 ? pLinkSlot(h) : 'Rebels'} led ${take.length} settlements to break away from ${cTok(p)}, forming ${cTok(nc)}.`, 2);
   const r = getRel(p.id, nc.id); r.r = -80; r.met = true; p.contacts.add(nc.id); nc.contacts.add(p.id); declare(r, p, nc);
@@ -182,7 +199,7 @@ export function computeContacts() {
 }
 export function declare(r: Rel, a: Polity, b: Polity) {
   const att = traitAggr(a.ruler) >= traitAggr(b.ruler) ? a : b, def = att === a ? b : a;
-  r.war = true; r.weary = 0; r.since = S.year; r.att = att.id; a.wars.add(b.id); b.wars.add(a.id);
+  r.warsFought++; r.war = true; r.weary = 0; r.since = S.year; r.att = att.id; a.wars.add(b.id); b.wars.add(a.id);
   // the best soldier becomes general
   let g = -1, gs = -1; const P = S.ppl; for (const s of att.list) for (const i of s.res) if (P.alive[i] && P.job[i] === Jb.SOLDIER && P.skill[i] + R() * .3 > gs) { gs = P.skill[i]; g = i; }
   if (g >= 0) { makeNotable(g, F_GENERAL); titles.set(P.uid[g], 'General'); r.gen = P.uid[g]; }
@@ -195,17 +212,17 @@ export function diplomacy() {
     if (!A.contacts.has(B.id) && !r.war) { r.r *= .98; continue; }
     const ag = traitAggr(A.ruler) + traitAggr(B.ruler);
     r.r += -r.border * .12 + r.trade * .35 - ag * .35 + (R() - .5) * 3 - (A.culture !== B.culture ? .15 : 0); r.r = clamp(r.r * .993, -100, 100);
-    if (!r.war) { if (r.r < -40 && R() < .025 * (1 + Math.max(0, ag)) && A.era >= 1 && B.era >= 1) declare(r, A, B); }
+    if (!r.war) { if (S.year>=r.truce && r.r < -40 && R() < .025 * (1 + Math.max(0, ag)) && A.era >= 1 && B.era >= 1) declare(r, A, B); }
     else {
       r.weary++; if (R() < .55) { const at = R() < .65 ? S.pols[r.att] : (r.att === A.id ? B : A); battle(r, at, at === A ? B : A); }
-      if (r.war && (R() < r.weary / 220 || !A.list.length || !B.list.length)) { r.war = false; A.wars.delete(B.id); B.wars.delete(A.id); r.r = -5; log(A, `${cTokCap(A)} and ${cTok(B)} made peace after ${S.year - r.since} years of war.`, A.id === S.player || B.id === S.player ? 1 : 0); }
+      if (r.war && (R() < r.weary / 220 || !A.list.length || !B.list.length)) { r.war = false; A.wars.delete(B.id); B.wars.delete(A.id); r.truce=S.year+Math.min(35,5+r.weary); r.r = -Math.min(32,5+r.warsFought*2); log(A, `${cTokCap(A)} and ${cTok(B)} made peace after ${S.year - r.since} years of war.`, A.id === S.player || B.id === S.player ? 1 : 0); }
     }
   }
 }
 function casualties(s: Settlement, n: number, where: Settlement) {
   const P = S.ppl; let k = 0; const pool = s.res.filter(i => P.alive[i] && P.sett[i] === s.id && (P.job[i] === Jb.SOLDIER || (P.sex[i] === 1 && S.year - P.born[i] >= 16 && S.year - P.born[i] < 50)));
-  pool.sort((a, b) => (P.job[b] === Jb.SOLDIER ? 1 : 0) - (P.job[a] === Jb.SOLDIER ? 1 : 0) + (R() - .5) * .5);
-  for (const i of pool) { if (k >= n) break; if (R() < .7) { die(i, Dc.BATTLE, where.id); k++; } else { addEv(P.uid[i], Ev.BATTLE, where.id); if (R() < .3) addEv(P.uid[i], Ev.WOUNDED); } }
+  pool.sort((a,b)=>Number(P.job[b]===Jb.SOLDIER)-Number(P.job[a]===Jb.SOLDIER) || hash(P.uid[a],where.id,S.year)-hash(P.uid[b],where.id,S.year));
+  for (const i of pool) { if (k >= n) break; if (R() < .7) { die(i, Dc.BATTLE, where.id); k++; } else { addEv(P.uid[i], Ev.BATTLE, where.id); P.flags[i] |= F_VETERAN; if (R() < .3) { P.health[i]=Math.max(.2,P.health[i]-.35); addEv(P.uid[i], Ev.WOUNDED); } } }
   return k;
 }
 export function battle(r: Rel, att: Polity, def: Polity) {
@@ -214,7 +231,12 @@ export function battle(r: Rel, att: Polity, def: Polity) {
   for (const a of LA) for (const d of LD) { const q = (a.x - d.x) ** 2 + (a.y - d.y) ** 2; if (q < best) { best = q; sa = a; sd = d; } }
   if (!sa || !sd || best > 50 * 50) return;
   const wa = clamp(sa.stock[15] / (sa.jobSkill[Jb.SOLDIER] * .2 + 1), 0, 1), wd = clamp(sd.stock[15] / (sd.jobSkill[Jb.SOLDIER] * .2 + 1), 0, 1);
-  const A = (att.soldiers * 1.2 + sa.adults * .12) * mil(att.techs) * (1 + wa * .4) * (att.fury > S.year ? 1.5 : 1) * (.55 + R() * .9);
+  const rationNeed=Math.max(1,sa.jobN[Jb.SOLDIER]+sa.adults*.12)*(.2+Math.sqrt(best)*.015)/(sa.routes?1.3:1);
+  const grain=Math.min(sa.stock[Gd.GRAIN],rationNeed), meat=Math.min(sa.stock[Gd.MEAT],rationNeed-grain);
+  sa.stock[Gd.GRAIN]-=grain;sa.stock[Gd.MEAT]-=meat;
+  sa.demand[Gd.GRAIN]+=rationNeed;sa.price[Gd.GRAIN]*=1+Math.min(.12,rationNeed/(1+sa.stock[Gd.GRAIN])*.04);
+  const supplied=.65+.35*(grain+meat)/rationNeed;
+  const A = supplied*(att.soldiers * 1.2 + sa.adults * .12) * mil(att.techs) * (1 + wa * .4) * (att.fury > S.year ? 1.5 : 1) * (.55 + R() * .9);
   const D = (def.soldiers * .6 + sd.jobSkill[Jb.SOLDIER] * 1.5 + sd.adults * .2) * mil(def.techs) * (1 + wd * .4) * (def.fury > S.year ? 1.5 : 1) * (sd.walls ? 1.7 : 1) * (sd.cnt[Bd.BARRACKS] ? 1.2 : 1) * (.55 + R() * .9);
   S.travellers.push({ path: lineTiles(sa.y * W + sa.x, sd.y * W + sd.x), kind: 'army', col: att.col });
   const me = att.id === S.player || def.id === S.player; const g = S.ppl.slot(r.gen);
@@ -232,6 +254,6 @@ export function battle(r: Rel, att: Polity, def: Polity) {
       def.list = def.list.filter(s => s !== sd); att.list.push(sd);
     } else { sHist(sd, `Sacked by ${civName(att)}; ${lossD} died.`); if (me || R() < .2) log(att, `${cTokCap(att)} sacked ${sTok(sd)} of ${cTok(def)}. ${lossD} died defending it.`, me ? 1 : 0); }
   } else { if (me || R() < .15) log(def, `${cTokCap(def)} beat back ${cTok(att)} at ${sTok(sd)}; ${lossA} attackers fell.`, me ? 1 : 0); }
-  if (g >= 0 && R() < .05) { die(g, Dc.BATTLE, sd.id); r.gen = -1; }
+  if (g >= 0 && S.ppl.slot(r.gen)===g && R() < .05) { die(g, Dc.BATTLE, sd.id); r.gen = -1; }
   void nameOfUid; void F_NOTABLE; void R_HORSE;
 }

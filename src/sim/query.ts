@@ -1,6 +1,7 @@
 // Answers the UI's questions about places, peoples and persons.
 import { W, NG, GOODS, NJ, JOBS, Jb, BLD_NAME, NB, Bd, ERAS, TECHS, JOBS as J2 } from '../shared/data';
 import { S, F_NOTABLE, sTok, type Settlement } from './state';
+import { meanings,intelligibility } from './names';
 import { hash } from './rng';
 import { lifeStory, nameOfUid, pLink, titles, epithets, personRec } from './people';
 import { cTok, civName, getRel, rulerSlot } from './polity';
@@ -23,6 +24,10 @@ export function settInfo(id: number) {
     founded: s.founded, founder: s.founder ? pLink(s.founder) : '', foodRatio: s.foodRatio, foodPrice: s.foodPrice, avgInc: s.avgInc, wealth: s.wealth, walls: s.walls,
     goods, jobs, blds, hist: s.hist.slice().reverse(), routes: s.routes, kids, old, households: s.households, era: ERAS[p.era],
     people: [...new Set([...notable, ...sample])].map(person), ruler: rulerSlot(p) >= 0 ? `${titles.get(p.ruler) ?? ''} ${pLink(p.ruler)}` : '',
+    grievance:s.grievance, speaker:s.speaker && P.slot(s.speaker)>=0?pLink(s.speaker):'', soil:s.soil, woodland:s.woodland, quarantine:s.quarantine>S.year,
+    words: S.cults[s.culture].lexicon.map((word,i)=>[meanings[i],word]),
+    sharedWords: S.pols[S.player] ? intelligibility(S.cults[s.culture].lexicon,S.cults[S.pols[S.player].culture].lexicon) : 0,
+    council: s.council.map(pLink), reserve:s.reserve, relief:s.relief, taxes:s.taxIn, budget:s.budget,
     queue: s.queueLen,
   };
 }
@@ -32,6 +37,7 @@ export function polityInfo(id: number) {
   const rels = [...p.contacts].filter(o => S.pols[o].alive).map(o => { const r = getRel(id, o); return { tok: cTok(S.pols[o]), war: r.war, r: r.r }; });
   return {
     id, name: civName(p), tok: cTok(p), col: p.col, alive: p.alive, era: ERAS[p.era], eraN: p.era, gov: p.gov, pop: p.pop, nS: p.nS, culture: S.cults[p.culture].name,
+    claim:p.claim,legitimacy:p.legitimacy,challenger:p.challenger ? pLink(p.challenger) : '',
     ruler: rs >= 0 ? { uid: p.ruler, title: titles.get(p.ruler) ?? '', name: nameOfUid(p.ruler), age: S.year - P.born[rs], traits: '' } : null,
     techs: TECHS.filter(t => p.techs.has(t.id)).map(t => t.n), next, tgt: p.tgt ? { n: TECHS.find(t => t.id === p.tgt)!.n, pct: p.rp / TECHS.find(t => t.id === p.tgt)!.c } : null,
     wars: p.wars.size, rels, treasury: p.treasury, tax: p.tax, soldiers: p.soldiers, capital: S.setts[p.capital] ? sTok(S.setts[p.capital]) : '',
@@ -50,7 +56,7 @@ export function notablePeople(polId: number) {
 export function person(uid: number) { const st = lifeStory(uid); if (!st) return null; return { ...st, ep: epithets.get(uid) ?? '' }; }
 
 /** People to draw walking about: where they live and where they work. */
-export function walkers(x0: number, y0: number, x1: number, y1: number, max: number) {
+export function walkers(x0: number, y0: number, x1: number, y1: number, max: number, priority?: number[]) {
   const P = S.ppl, out: number[] = [];
   const setts = S.setts.filter(s => s.alive && s.x >= x0 - 15 && s.x <= x1 + 15 && s.y >= y0 - 15 && s.y <= y1 + 15);
   const per = Math.max(10, Math.floor(max / Math.max(1, setts.length)));
@@ -58,8 +64,18 @@ export function walkers(x0: number, y0: number, x1: number, y1: number, max: num
     const houses = s.blds.filter(i => S.bT[i] === Bd.HOUSE), byType = new Map<number, number[]>();
     for (const i of s.blds) { const t = S.bT[i]; let l = byType.get(t); if (!l) byType.set(t, l = []); l.push(i); }
     const res = s.res.filter(i => P.alive[i] && P.sett[i] === s.id); const r = claimR(s);
-    for (let k = 0; k < Math.min(per, res.length); k++) {
-      const i = res[res.length <= per ? k : Math.floor(hash(s.id, k, 3) * res.length)];
+    if(priority){
+      const important=new Set(priority);
+      important.add(S.pols[s.polity].ruler);
+      for(const uid of priority){
+        const slot=P.slot(uid);
+        if(slot>=0){important.add(P.mother[slot]);important.add(P.father[slot]);important.add(P.spouse[slot]);}
+      }
+      const score=(i:number)=>important.has(P.uid[i]) ? 2 : P.flags[i] ? 1 : 0;
+      res.sort((a,b)=>score(b)-score(a));
+    }
+    for (let k = 0; k < Math.min(per, res.length) && out.length < max*6; k++) {
+      const i = res[priority || res.length <= per ? k : Math.floor(hash(s.id, k, 3) * res.length)];
       const hk = P.slot(P.spouse[i]) >= 0 ? Math.min(P.uid[i], P.spouse[i]) : (S.year - P.born[i] < 15 ? (P.mother[i] || P.uid[i]) : P.uid[i]);
       const home = houses.length ? houses[Math.floor(hash(hk, 1) * houses.length)] : s.tile;
       const j = P.job[i]; let work = home;

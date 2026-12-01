@@ -48,6 +48,11 @@ export function newFamily(c: number) { S.families.push(word(S.cults[c].lang, R()
 
 export function spawn(s: Settlement, age: number, sex: number, family: number, father = 0, mother = 0) {
   const p = P(), i = p.alloc(), uid = p.nextUid++;
+  p.immunity[i]=0;
+  const caregiver=p.slot(mother || father);
+  p.belief[i]=caregiver>=0 ? p.belief[caregiver] : 0;
+  p.mentor[i]=0; p.trust[i]=0;
+  p.lastHunger[i] = -1000000;
   p.uid[i] = uid; p.uidSlot.set(uid, i); p.sex[i] = sex; p.born[i] = S.year - age; p.sett[i] = s.id; p.father[i] = father; p.mother[i] = mother; p.spouse[i] = 0; p.spouseSl[i] = -1;
   p.job[i] = age < 15 ? Jb.CHILD : age >= 60 ? Jb.ELDER : (s.camp ? (R() < .5 ? Jb.FORAGER : Jb.HUNTER) : Jb.FARMER);
   p.skill[i] = age < 15 ? 0 : .5 + R() * .4; p.wealth[i] = 0; p.health[i] = .9; p.hunger[i] = 0; p.culture[i] = s.culture; p.family[i] = family;
@@ -73,6 +78,12 @@ export function die(slot: number, cause: number, place = -1) {
   addEv(uid, Ev.DIED, cause, place >= 0 ? place : p.sett[slot]);
   // spouse becomes widowed
   const sp = p.spouseSl[slot]; if (sp >= 0) { addEv(p.uid[sp], Ev.WIDOWED, uid); p.spouseSl[sp] = -1; }
+  if (sp >= 0 && p.wealth[slot] > 0) {
+    const estate = p.wealth[slot];
+    p.wealth[sp] += estate;
+    p.wealth[slot] = 0;
+    if (estate >= 1) addEv(p.uid[sp], Ev.INHERITED, uid, Math.round(estate));
+  }
   if (p.flags[slot] & F_NOTABLE) {
     const f: FamousRec = { uid, name: p.name[slot], family: p.family[slot], sex: p.sex[slot], born: p.born[slot], died: S.year, cause, father: p.father[slot], mother: p.mother[slot], spouse: p.spouse[slot], job: p.job[slot], sett: p.sett[slot], culture: p.culture[slot], traits: p.traits[slot], flags: p.flags[slot], title: titles.get(uid) ?? '' };
     S.famous.set(uid, f);
@@ -127,7 +138,10 @@ function evText(t: number, a: number, b: number, sex: number): string {
     case Ev.MARRIED: return `Married ${pLink(a)}.`;
     case Ev.CHILD: return `Had a child, ${pLink(a)}.`;
     case Ev.JOB: return `Became ${/^[aeiou]/i.test(JOBS[a].name) ? 'an' : 'a'} ${JOBS[a].name.toLowerCase()}.`;
-    case Ev.MOVED: return `Moved to ${sLink(a)}.`;
+    case Ev.CONVERTED: return `Took up ${S.beliefs[b].name} after hearing ${pLink(a)}.`;
+    case Ev.APPRENTICE: return `Learned the ${JOBS[b].name.toLowerCase()} trade from ${pLink(a)}.`;
+    case Ev.MOVED: return `Moved to ${sLink(a)}${['', ' seeking reliable food after going hungry', ' seeking better earnings', ' to live near a parent', ' to settle with a spouse'][b] ?? ''}.`;
+    case Ev.INHERITED: return `Inherited savings worth about ${b} from ${pLink(a)}.`;
     case Ev.FOUNDED: return `Led settlers to found ${sLink(a)}.`;
     case Ev.RULER: return `Became ${b ? 'ruler' : 'leader'} of ${polLink(a)}.`;
     case Ev.INVENTED: return `Discovered ${TECHS[a].n.toLowerCase()}.`;
@@ -164,6 +178,9 @@ export function lifeStory(uid: number) {
     uid, name: nameOfUid(uid), first: S.names[rec.name], family: S.families[rec.family] ?? '', sex: rec.sex, born: rec.born, died: rec.died, alive: rec.alive,
     age: (rec.alive ? S.year : rec.died) - rec.born, cause: rec.cause >= 0 ? DEATH_CAUSES[rec.cause] : '', job: JOBS[rec.job].name, jobId: rec.job,
     skill: sl >= 0 ? p.skill[sl] : 0, wealth: sl >= 0 ? p.wealth[sl] : 0, health: sl >= 0 ? p.health[sl] : 0, income: sl >= 0 ? p.income[sl] : 0, hunger: sl >= 0 ? p.hunger[sl] : 0,
+    belief: sl>=0 ? S.beliefs[p.belief[sl]] : null,
+    mentor: sl >= 0 && p.mentor[sl] ? pLink(p.mentor[sl]) : '', trust: sl >= 0 ? p.trust[sl] : 0,
+    lastHunger: sl >= 0 && p.lastHunger[sl] > -1000000 ? p.lastHunger[sl] : null,
     traits: traitList(rec.traits), notable: !!(rec.flags & F_NOTABLE), flags: rec.flags, title: titles.get(uid) ?? '',
     sett: S.setts[rec.sett] ? sTok(S.setts[rec.sett]) : '', settId: rec.sett, polity: S.setts[rec.sett] ? polLink(S.setts[rec.sett].polity) : '', culture: S.cults[rec.culture]?.name ?? '',
     father: rec.father ? pLink(rec.father) : '', mother: rec.mother ? pLink(rec.mother) : '', spouse: rec.spouse ? pLink(rec.spouse) : '',

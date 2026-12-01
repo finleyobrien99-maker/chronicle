@@ -1,4 +1,5 @@
 // The player's 5-a-day nudges.
+import { preach } from './community';
 import { W, H, Bd, Dc, Ev, Gd, Jb, isWater, Bi } from '../shared/data';
 import { S, F_PRODIGY, F_PROPHET, log, sHist, sTok } from './state';
 import { R, ri, pick } from './rng';
@@ -27,7 +28,7 @@ export function godAct(id: string, tile: number, uid: number): { ok: boolean; ms
       const cap = S.setts[pol.capital]; let best = -1;
       for (const i of cap.res) if (P.alive[i] && P.sett[i] === cap.id && S.year - P.born[i] >= 20 && S.year - P.born[i] < 45) { best = i; if (R() < .3) break; }
       if (best < 0) return { ok: false, msg: 'There is no one to become your prophet yet.' };
-      makeNotable(best, F_PROPHET); P.job[best] = Jb.PRIEST; addEv(P.uid[best], Ev.PROPHET); pol.faith = S.year + 150; if (!cap.camp) placeBuilding(cap, Bd.TEMPLE, pol.era);
+      preach(best); makeNotable(best, F_PROPHET); P.job[best] = Jb.PRIEST; addEv(P.uid[best], Ev.PROPHET); pol.faith = S.year + 150; if (!cap.camp) placeBuilding(cap, Bd.TEMPLE, pol.era);
       msg = `A prophet, ${pLinkSlot(best)}, arose among ${cTok(pol)}.`; break;
     }
     case 'exodus': {

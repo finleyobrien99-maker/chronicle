@@ -7,6 +7,11 @@ export class People {
   cap = 0; hi = 0; count = 0; nextUid = 1;
   free: number[] = [];
   uidSlot = new Map<number, number>();
+  immunity!:Int32Array;
+  belief!: Uint32Array;
+  mentor!: Int32Array;
+  trust!: Uint8Array;
+  lastHunger!: Int32Array;
   uid!: Int32Array; sex!: Uint8Array; born!: Int16Array; sett!: Int32Array; father!: Int32Array; mother!: Int32Array; spouse!: Int32Array;
   job!: Uint8Array; skill!: Float32Array; wealth!: Float32Array; health!: Float32Array; hunger!: Uint8Array; culture!: Int16Array;
   name!: Int32Array; family!: Int32Array; traits!: Uint16Array; flags!: Uint8Array; jobYears!: Uint8Array; alive!: Uint8Array; income!: Float32Array; lastEv!: Int32Array; spouseSl!: Int32Array;
@@ -18,13 +23,17 @@ export class People {
     this.skill = f(Float32Array, this.skill); this.wealth = f(Float32Array, this.wealth); this.health = f(Float32Array, this.health); this.hunger = f(Uint8Array, this.hunger);
     this.culture = f(Int16Array, this.culture); this.name = f(Int32Array, this.name); this.family = f(Int32Array, this.family); this.traits = f(Uint16Array, this.traits);
     this.flags = f(Uint8Array, this.flags); this.jobYears = f(Uint8Array, this.jobYears); this.alive = f(Uint8Array, this.alive); this.income = f(Float32Array, this.income); this.lastEv = f(Int32Array, this.lastEv); this.spouseSl = f(Int32Array, this.spouseSl);
+    this.immunity=f(Int32Array,this.immunity);
+    this.belief = f(Uint32Array,this.belief);
+    this.mentor = f(Int32Array,this.mentor); this.trust = f(Uint8Array,this.trust);
+    this.lastHunger = f(Int32Array, this.lastHunger);
     this.cap = cap;
   }
   alloc(): number { let i = this.free.pop(); if (i === undefined) { if (this.hi >= this.cap) this.grow(this.cap * 2); i = this.hi++; } this.alive[i] = 1; this.count++; return i; }
   release(i: number) { this.alive[i] = 0; this.uidSlot.delete(this.uid[i]); this.free.push(i); this.count--; }
   slot(uid: number) { return uid > 0 ? (this.uidSlot.get(uid) ?? -1) : -1; }
 }
-export const F_NOTABLE = 1, F_PRODIGY = 2, F_GENERAL = 4, F_FOUNDER = 8, F_INVENTOR = 16, F_PROPHET = 32;
+export const F_NOTABLE = 1, F_PRODIGY = 2, F_GENERAL = 4, F_FOUNDER = 8, F_INVENTOR = 16, F_PROPHET = 32, F_VETERAN = 64;
 
 // The recently dead, kept so family trees still work (oldest are forgotten: "lost to history").
 export class Dead {
@@ -55,28 +64,34 @@ export interface Settlement {
   stock: Float32Array; price: Float32Array; supply: Float32Array; demand: Float32Array; prod: Float32Array;
   jobN: Int32Array; jobSkill: Float32Array; jobInc: Float32Array; jobMarg: Float32Array;
   foodRatio: number; wealth: number; budget: number; labour: number; hist: [number, string][]; routes: number; ftrade: number;
+  soil:number; woodland:number; grievance:number; speaker:number; quarantine:number;
+  majority:number;
+  council: number[]; reserve:number; relief:number; lastRelief:number;
   raided: number; walls: boolean; plagueY: number; plagueName: string; blessUntil: number; lastFam: number; toolsRatio: number;
   avgInc: number; foodPrice: number; taxIn: number; queueLen: number; tradeProfit: number; res: number[]; foodNeed: number; moved: number;
 }
 export interface Polity {
+  claim:string; legitimacy:number; challenger:number;
   id: number; base: string; culture: number; col: [number, number, number]; techs: Set<string>; era: number; ruler: number; capital: number; alive: boolean;
   founded: number; faith: number; inspire: number; fury: number; rep: boolean; gov: string; parent: number; reign: { start: number; conq: number; lost: number; disc: number; found: number; built: number };
   rp: number; tgt: string | null; nS: number; pop: number; list: Settlement[]; contacts: Set<number>; wars: Set<number>; treasury: number; tax: number; agg: any; dynasty: number; lastElect: number;
   wageBill: number; taxTotal: number; soldiers: number; prodigy: number;
 }
-export interface Culture { id: number; lang: Lang; name: string; parent: number; male: number[]; female: number[]; founded: number }
-export interface Rel { r: number; war: boolean; weary: number; since: number; border: number; trade: number; att: number; gen: number; met: boolean }
+export interface Culture { id: number; lang: Lang; name: string; lexicon:string[]; parent: number; male: number[]; female: number[]; founded: number }
+export interface Rel { truce:number; warsFought:number; r: number; war: boolean; weary: number; since: number; border: number; trade: number; att: number; gen: number; met: boolean }
 export interface Route { a: number; b: number; path: number[]; dead?: boolean }
 export interface Traveller { path: number[]; kind: 'caravan' | 'settlers' | 'army'; col: [number, number, number] }
 export interface LogEntry { y: number; p: number; t: string; imp: number }
 
 export const S = {
+  history: [] as import('../shared/history').HistoricalFrame[],
   seed: 1, year: 0, player: -1,
   // terrain (filled from the Earth map)
   biome: new Uint8Array(N), elev: new Uint8Array(N), river: new Uint8Array(N), res: new Uint8Array(N), fert: new Float32Array(N), radj: new Uint8Array(N), coast: new Uint8Array(N),
   // dynamic map layers
   own: new Int32Array(N).fill(-1), bestD: new Float32Array(N), bT: new Uint8Array(N), bS: new Int32Array(N).fill(-1), bE: new Uint8Array(N), wear: new Float32Array(N),
   ppl: new People(1 << 16), dead: new Dead(1 << 19), ev: new Events(1 << 21),
+  beliefs: [{name:'',founder:0,parent:0,norm:'',year:0}],
   famous: new Map<number, FamousRec>(), notableEv: new Map<number, [number, number, number, number][]>(),
   names: [] as string[], nameIdx: new Map<string, number>(), families: [] as string[],
   setts: [] as Settlement[], pols: [] as Polity[], cults: [] as Culture[], rels: new Map<number, Rel>(), routes: [] as Route[], routeSet: new Set<number>(),

@@ -12,18 +12,19 @@
   <div class="speed" id="speed" role="group" aria-label="Speed">
     <button data-sp="0" title="Pause (space)">Pause</button><button data-sp="1" title="2 years a second">1×</button><button data-sp="2" title="10 years a second">5×</button><button data-sp="3" title="40 years a second">20×</button><button data-sp="4" title="As fast as it goes">Max</button>
   </div>
-  <button id="newWorld">New world</button>
+  <button id="saveWorld" hidden>Save</button><button id="newWorld">New world</button>
 </header>
 <main class="app">
   <section class="map">
     <canvas id="cv" aria-label="World map"></canvas>
+    <canvas id="globe" hidden aria-label="3D Earth. Drag to orbit and scroll to zoom"></canvas><button id="history" hidden>Timeline</button><div id="timeline" hidden><label>Settlement history <output id="historicalYear"></output><input type="range" id="historicalFrame" min="0" value="0"></label><button id="live">Return to live world</button></div><select id="layers" aria-label="Globe map layer" hidden><option value="places">Settlements</option><option value="belief">Local teachings</option><option value="culture">Local cultures</option><option value="shocks">Drought &amp; plague</option></select><button id="borders" hidden aria-pressed="false">Territories</button><button id="viewMode" hidden>3D Earth</button>
     <div id="toast"></div><div id="hover"></div>
     <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="home">My people</button></div>
-    <div id="aim" hidden><span id="aimTxt"></span><button id="aimX">Cancel</button></div>
+    <div id="aim" hidden><span id="aimTxt"></span><button id="confirmAct" hidden>Confirm</button><button id="aimX">Cancel</button></div>
     <div class="overlay" id="intro" hidden></div>
   </section>
   <aside class="side">
-    <nav class="tabs" id="tabs"><button data-tab="you" class="on">Your people</button><button data-tab="inspect">Place</button><button data-tab="person">Person</button><button data-tab="chron">Chronicle</button><button data-tab="notables">Notables</button></nav>
+    <nav class="tabs" id="tabs"><button data-tab="you" class="on">Your people</button><button data-tab="atlas">Atlas</button><button data-tab="journal">Lives</button><button data-tab="chron">Chronicle</button><button data-tab="notables">Notables</button></nav>
     <div id="pane"><div class="empty"><h2>Loading the Earth…</h2><p>Coastlines, mountains, rivers and ore deposits from NASA and Natural Earth data.</p></div></div>
   </aside>
 </main>

@@ -50,6 +50,8 @@ export function economy(s: Settlement, p: Polity) {
   const T = p.techs, st = s.st, pr = s.price, stock = s.stock, prod = s.prod.fill(0), dem = s.demand.fill(0), sup0 = s.supply; for (let g = 0; g < NG; g++) sup0[g] = Math.max(0, stock[g]);
   const E = s.jobSkill, inc = s.jobInc.fill(0), marg = s.jobMarg.fill(0);
   const toolB = 1 + .3 * s.toolsRatio, bless = s.blessUntil > S.year ? 1.6 : 1, dr = drought(s);
+  s.soil=clamp(s.soil+.002*(1-s.soil)-.0006*Math.min(2,E[Jb.FARMER]/Math.max(1,st.fert)),.62,1);
+  s.woodland=clamp(s.woodland+.003*(1-s.woodland)-.001*Math.min(2,E[Jb.WOODCUTTER]/Math.max(1,st.wood)),.35,1);
   const machB = T.has('industry') ? 1 + .5 * clamp(stock[Gd.MACHINERY] / (E[Jb.FARMER] * .05 + 1), 0, 1) : 1;
   const land = (j: number, g: number, rate: number, cap: number, extra?: [number, number]) => {
     if (cap <= 0) return; const e = E[j], out = rate * cap * (1 - Math.exp(-e / cap)); prod[g] += out; stock[g] += out;
@@ -59,10 +61,10 @@ export function economy(s: Settlement, p: Polity) {
   land(Jb.FORAGER, Gd.FORAGE, 3 * toolB * bless * dr, st.forage);
   land(Jb.HUNTER, Gd.MEAT, 2.8 * toolB * (T.has('herding') ? .85 : 1) * dr, st.game * .6);
   land(Jb.FISHER, Gd.FISH, (T.has('fishing') ? 3.4 : 1.8) * (T.has('sailing') ? 1.4 : 1) * (T.has('navigation') ? 1.3 : 1) * toolB, st.water * .6 + st.river * .3);
-  if (T.has('agriculture') && !s.camp) land(Jb.FARMER, Gd.GRAIN, farmRate(T) * toolB * bless * dr * machB, st.fert);
+  if (T.has('agriculture') && !s.camp) land(Jb.FARMER, Gd.GRAIN, farmRate(T) * toolB * bless * dr * machB * s.soil, st.fert);
   if (T.has('herding')) land(Jb.HERDER, Gd.MEAT, 2.2 * toolB * bless * dr, st.grass * .8, [Gd.FIBRE, .5]);
   if (!s.camp) {
-    land(Jb.WOODCUTTER, Gd.WOOD, 2 * toolB, st.wood);
+    land(Jb.WOODCUTTER, Gd.WOOD, 2 * toolB, st.wood*s.woodland);
     if (T.has('masonry')) land(Jb.QUARRIER, Gd.STONE, 1.6 * toolB, st.hills * .8);
     if (T.has('pottery')) land(Jb.CLAYDIGGER, Gd.CLAY, 2 * toolB, st.river * 1.2 + st.fr * .4 + 2);
     const mm = mineableMask(s, p);
@@ -93,6 +95,7 @@ export function economy(s: Settlement, p: Polity) {
   }
   // ---------- consumption ----------
   const pop = Math.max(1, s.pop), need = s.adults + (s.pop - s.adults) * .5;
+  s.foodNeed = need;
   let fs = 0; for (const g of FOODS) fs += Math.max(0, stock[g]);
   const eat = Math.min(fs, need); s.foodRatio = need > 0 ? eat / need : 1;
   for (const g of FOODS) { const sh = fs > 0 ? Math.max(0, stock[g]) / fs : .25; dem[g] += need * sh + need * .25 * (fs <= 0 ? 1 : 0); stock[g] -= eat * sh; }

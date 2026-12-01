@@ -7,12 +7,14 @@ import { civName } from './polity';
 import { godAct } from './god';
 import { settInfo, polityInfo, notablePeople, person, walkers, playerView } from './query';
 
+import { restore, worldSlot } from './checkpoint';
+
 let yps = 25, acc = 0, last = performance.now(), lastFrame = 0, lastOwnSent = 0, logSent = 0, travSent = 0, ready = false, paused = false;
 const post = (m: any, t?: Transferable[]) => (self as unknown as Worker).postMessage(m, t ?? []);
 
 function frame(force = false) {
   const now = performance.now(); if (!force && now - lastFrame < 120) return; lastFrame = now;
-  const setts: any[] = []; for (const s of S.setts) if (s.alive) setts.push([s.id, s.x, s.y, s.pop, s.polity, s.camp ? 1 : 0, s.name]);
+  const setts: any[] = []; for (const s of S.setts) if (s.alive) setts.push([s.id, s.x, s.y, s.pop, s.polity, s.camp ? 1 : 0, s.name,s.culture,s.majority,s.plagueY]);
   const pols = S.pols.map(p => ({ id: p.id, name: civName(p), col: p.col, alive: p.alive, era: p.era, pop: p.pop, nS: p.nS, capital: p.capital }));
   const d = takeDirty(); const di = new Int32Array(d), dt = new Uint8Array(d.length), de = new Uint8Array(d.length), dl = new Uint8Array(d.length);
   for (let k = 0; k < d.length; k++) { const i = d[k]; dt[k] = S.bT[i]; de[k] = S.bE[i]; dl[k] = lvl(i); }
@@ -21,7 +23,7 @@ function frame(force = false) {
   const newLogs = S.logs.slice(Math.max(0, S.logs.length - (S.logSeq - logSent))); logSent = S.logSeq;
   const trav = S.travellers.slice(travSent); S.travellers.length = 0; travSent = 0;
   let people = 0; people = S.ppl.count;
-  post({ type: 'frame', year: S.year, player: S.player, people, born: S.born, died: S.died, setts, pols, di, dt, de, dl, own, logs: newLogs, trav, gods: S.gods, yps: paused ? 0 : yps, me: playerView() },
+  post({ type: 'frame', year: S.year, player: S.player, people, born: S.born, died: S.died, setts, pols, droughts:S.droughts, di, dt, de, dl, own, logs: newLogs, trav, gods: S.gods, yps: paused ? 0 : yps, me: playerView() },
     [di.buffer, dt.buffer, de.buffer, dl.buffer, ...(own ? [own.buffer] : [])]);
 }
 function loop() {
@@ -36,6 +38,18 @@ function loop() {
 self.onmessage = (e: MessageEvent) => {
   const m = e.data;
   switch (m.type) {
+    case 'slot': {
+      const reply=(data:unknown)=>post({type:'reply',qid:m.qid,data});
+      if ((m.action==='load' && ready) || (m.action==='save' && !ready)) { reply({ok:false}); break; }
+      worldSlot(m.action,m.bookmarks).then(result=>{
+        if (m.action==='load') {
+          const bookmarks=restore(result);
+          paused=true;ready=true;frame(true);last=performance.now();loop();
+          reply({ok:true,bookmarks});
+        } else reply({ok:true,exists:!!result});
+      }).catch(()=>reply({ok:false}));
+      break;
+    }
     case 'init': {
       S.biome.set(m.biome); S.elev.set(m.elev); S.river.set(m.river); S.res.set(m.res);
       startWorld(m.seed, m.origin); ready = true; frame(true); last = performance.now(); loop(); break;
@@ -46,8 +60,8 @@ self.onmessage = (e: MessageEvent) => {
     case 'adopt': S.player = m.id; S.ownDirty = true; frame(true); break;
     case 'q': {
       let data: any = null;
-      if (m.kind === 'sett') data = settInfo(m.id); else if (m.kind === 'polity') data = polityInfo(m.id); else if (m.kind === 'notables') data = notablePeople(m.id);
-      else if (m.kind === 'person') data = person(m.id); else if (m.kind === 'walkers') data = walkers(m.x0, m.y0, m.x1, m.y1, m.max);
+      if (m.kind === 'history') data=S.history.length; else if(m.kind==='past')data=S.history[m.id]; else if (m.kind === 'sett') data = settInfo(m.id); else if (m.kind === 'polity') data = polityInfo(m.id); else if (m.kind === 'notables') data = notablePeople(m.id);
+      else if (m.kind === 'person') data = person(m.id); else if (m.kind === 'walkers') data = walkers(m.x0, m.y0, m.x1, m.y1, m.max, m.priority);
       post({ type: 'reply', qid: m.qid, data }); break;
     }
   }

@@ -1,5 +1,5 @@
 // One year of history: people live and die, markets clear, towns grow, peoples rise and fall.
-import { W, H, Jb, NJ, Ev, Dc, ORIGINS, lonlatToTile, Bd, Bi, isWater, START_YEAR, Gd } from '../shared/data';
+import { T_AMBITIOUS, T_CAUTIOUS, W, H, Jb, NJ, Ev, Dc, ORIGINS, lonlatToTile, Bd, Bi, isWater, START_YEAR, Gd } from '../shared/data';
 import { S, F_FOUNDER, F_PRODIGY, newMarket, mkStats, log, sHist, sTok, type Settlement, type Polity } from './state';
 import { R, ri, pick, clamp, seedRng } from './rng';
 import { word, PLAGUE_A, PLAGUE_B } from './names';
@@ -9,6 +9,8 @@ import { economy, initMarket, jobOpen } from './economy';
 import { newPolity, newCulture, setRuler, polityYear, computeContacts, diplomacy, cTok, cTokCap, succeed, civName, updateGov } from './polity';
 import { newRoutes, tradeYear } from './trade';
 
+import { recordHistory } from './history';
+import { communityYear } from './community';
 const P = () => S.ppl;
 export const MAXS = 700;
 export const SOFT_CAP = 150000; // keeps the browser fast: births slow as the world nears this many people
@@ -18,6 +20,8 @@ export function newSett(p: Polity, culture: number, x: number, y: number): Settl
   const s = {
     id: S.setts.length, name: word(S.cults[culture].lang, R() < .5 ? 2 : 3), polity: p.id, culture, x, y, tile: y * W + x, founded: S.year, founder: 0, alive: true,
     camp: !p.techs.has('agriculture'), pop: 0, adults: 0, households: 0, blds: [], nCore: 0, coreR: 1, st: mkStats(), foodRatio: 1, wealth: 0, budget: 0, labour: 10,
+    soil:1, woodland:1, grievance:0, speaker:0, quarantine:-1000000,
+    majority:0, council:[], reserve:0, relief:0, lastRelief:-1e9,
     hist: [], routes: 0, ftrade: 0, raided: -1e9, walls: false, plagueY: -1e9, plagueName: '', blessUntil: -1e9, lastFam: -1e9, toolsRatio: 0,
     avgInc: 1, foodPrice: 1, taxIn: 0, queueLen: 0, tradeProfit: 0, res: [], foodNeed: 0, moved: 0,
   } as unknown as Settlement;
@@ -76,10 +80,12 @@ function abandon(s: Settlement) {
 }
 export function plagueHit(s: Settlement, name: string, origin: boolean) {
   if (!s.alive) return; const pol = S.pols[s.polity], p = P(); const sev = pol.techs.has('medicine') ? .06 : .3 + R() * .2; let lost = 0;
-  for (const i of s.res) { if (!p.alive[i] || p.sett[i] !== s.id) continue; const age = S.year - p.born[i]; const q = sev * (age < 5 || age > 60 ? 1.5 : 1) * (2 - p.health[i]) * .6; if (R() < q) { die(i, Dc.PLAGUE); lost++; } else if (R() < .03) addEv(p.uid[i], Ev.SURVIVED_PLAGUE, s.id); }
+  const illness=1+PLAGUE_A.findIndex(a=>name.includes(a))*PLAGUE_B.length+PLAGUE_B.findIndex(b=>name.endsWith(b));
+  for (const i of s.res) { if (!p.alive[i] || p.sett[i] !== s.id || p.immunity[i]===illness) continue; const age = S.year - p.born[i]; const q = sev * (age < 5 || age > 60 ? 1.5 : 1) * (2 - p.health[i]) * .6; if (R() < q) { die(i, Dc.PLAGUE); lost++; } else { p.immunity[i]=illness; if (R() < .03) addEv(p.uid[i], Ev.SURVIVED_PLAGUE, s.id); } }
+  if (s.council.length && lost>0) {s.quarantine=S.year+2;sHist(s,'The council closed the market roads for two years.');}
   s.plagueY = S.year; s.plagueName = name; sHist(s, `${name[0].toUpperCase() + name.slice(1)} killed ${lost} people.`);
   if (origin || pol.id === S.player) log(pol, `${name[0].toUpperCase() + name.slice(1)} ${origin ? 'broke out in' : 'reached'} ${sTok(s)}, killing ${lost}.`, pol.id === S.player ? 1 : origin && lost > 60 ? 2 : 0);
-  for (const r of S.routes) { const o = r.a === s.id ? r.b : r.b === s.id ? r.a : -1; if (o < 0) continue; const t = S.setts[o]; if (t.alive && S.year - t.plagueY > 20 && R() < .5) S.pendPlague.push({ s: o, y: S.year + ri(1, 3), name }); }
+  for (const r of S.routes) { const o = r.a === s.id ? r.b : r.b === s.id ? r.a : -1; if (o < 0) continue; const t = S.setts[o]; if (t.alive && s.quarantine<=S.year && t.quarantine<=S.year && S.year - t.plagueY > 20 && R() < .5) S.pendPlague.push({ s: o, y: S.year + ri(1, 3), name }); }
 }
 
 // ---------- people, year by year ----------
@@ -98,6 +104,23 @@ function chooseJob(i: number, s: Settlement, pol: Polity, open: number[], first:
   if (best < 0) return;
   if (first || (best !== cur && bv > curV * 1.3)) {
     p.job[i] = best; p.skill[i] = first ? .4 + R() * .2 : Math.max(.4, p.skill[i] * .5); p.jobYears[i] = 0;
+    if (first && best > Jb.ELDER) {
+      // Prefer the parent whose trade shaped this choice, then a local practitioner.
+      let mentor = parent;
+      const eligible = (slot: number) => slot >= 0 && slot !== i && p.alive[slot] && p.sett[slot] === s.id && p.job[slot] === best && p.jobYears[slot] >= 5;
+      if (!eligible(mentor)) {
+        mentor = -1;
+        for (let k=0;k<Math.min(8,s.res.length);k++) {
+          const candidate=s.res[(p.uid[i]+k)%s.res.length];
+          if (eligible(candidate)) { mentor=candidate; break; }
+        }
+      }
+      if (mentor >= 0) {
+        p.mentor[i]=p.uid[mentor]; p.trust[i]=1;
+        p.skill[i]=Math.max(p.skill[i],p.skill[mentor]*.65);
+        addEv(p.uid[i],Ev.APPRENTICE,p.uid[mentor],best);
+      }
+    }
     if (p.flags[i] & F_PRODIGY) p.skill[i] = 1.6;
     if (!s.camp || first) addEv(p.uid[i], Ev.JOB, best);
   }
@@ -120,6 +143,7 @@ function peopleYear() {
     if (R() < m) { die(i, deathCause(age, p.hunger[i] > 0, s.camp)); continue; }
     // hunger and health
     if (s.foodRatio < .98) { const poor = p.wealth[i] < s.avgInc * 2; if (R() < (1 - s.foodRatio) * (poor ? 1.7 : .5)) p.hunger[i] = Math.min(9, p.hunger[i] + 1); else p.hunger[i] = 0; } else p.hunger[i] = 0;
+    if (p.hunger[i]) p.lastHunger[i] = Y;
     p.health[i] = clamp(p.health[i] + (p.hunger[i] ? -.12 : .05 + (s.jobN[Jb.DOCTOR] ? .03 : 0)) - (age > 60 ? .015 : 0), .2, 1);
     // work
     if (age < 15) p.job[i] = Jb.CHILD;
@@ -128,6 +152,10 @@ function peopleYear() {
     else if (p.job[i] !== Jb.ELDER && R() < (p.income[i] < s.avgInc * .5 ? .12 : .04)) chooseJob(i, s, pol, ol, false);
     const j = p.job[i];
     if (j > Jb.ELDER) { p.skill[i] += (1.3 - p.skill[i]) * .07 * (p.traits[i] & 512 ? .5 : 1); if (p.flags[i] & F_PRODIGY) p.skill[i] = Math.max(p.skill[i], 1.6); if (++p.jobYears[i] === 12 && !s.camp) addEv(p.uid[i], Ev.MASTER, j); }
+    if (p.mentor[i] && p.trust[i]<5 && p.jobYears[i]<=5) {
+      const teacher=p.slot(p.mentor[i]);
+      if(teacher>=0 && p.sett[teacher]===s.id && p.job[teacher]===j) {p.trust[i]++;p.skill[i]+=Math.max(0,p.skill[teacher]-p.skill[i])*.06;}
+    }
     const inc = j > Jb.ELDER ? s.jobInc[j] * p.skill[i] : 0; const tax = inc * pol.tax; s.taxIn += tax; pol.taxTotal += tax; p.income[i] = inc;
     if (age >= 15) { const w0 = p.wealth[i]; p.wealth[i] = Math.max(0, p.wealth[i] * .97 + inc - tax - s.foodPrice * .9); if (w0 < 200 && p.wealth[i] >= 200 && !s.camp) addEv(p.uid[i], Ev.RICH); }
     s.pop++; if (age >= 15) s.adults++; s.jobN[j]++; s.jobSkill[j] += j > Jb.ELDER ? p.skill[i] : 0; s.res.push(i); s.wealth += p.wealth[i];
@@ -163,15 +191,26 @@ function peopleYear() {
     for (const t of settsNear(s.x, s.y, 30)) {
       const women = leftW.get(t.id); if (t.id === sid || !women || !women.length) continue; if (t.culture !== s.culture && R() < .7) continue;
       const m = men.pop()!, w = women.pop()!; if (Math.abs(p.born[m] - p.born[w]) > 15) { if (!men.length) break; continue; }
-      marry(m, w); if (p.alive[w] && p.sett[w] !== s.id) { moveTo(w, s); addEv(p.uid[w], Ev.MOVED, s.id); }
+      marry(m, w); if (p.alive[w] && p.sett[w] !== s.id) { moveTo(w, s); addEv(p.uid[w], Ev.MOVED, s.id, 4); }
       if (!men.length) break;
     }
   }
   // migration
   for (const i of movers) {
-    if (!p.alive[i]) continue; const s = S.setts[p.sett[i]]; let best: Settlement | null = null, bv = s.foodRatio * 2 + s.avgInc / Math.max(.1, s.foodPrice);
-    for (const t of settsNear(s.x, s.y, 30)) { if (t === s || (t.culture !== s.culture && t.polity !== s.polity)) continue; const v = t.foodRatio * 2 + t.avgInc / Math.max(.1, t.foodPrice) + R() * .2; if (v > bv * 1.15) { bv = v; best = t; } }
-    if (best) { moveTo(i, best); addEv(p.uid[i], Ev.MOVED, best.id); s.moved++; }
+    if (!p.alive[i] || p.spouseSl[i] >= 0) continue;
+    const s = S.setts[p.sett[i]];
+    const remembersHunger = Y - p.lastHunger[i] <= 6;
+    const foodWeight = remembersHunger ? 4 : 2;
+    const incomeWeight = p.traits[i] & T_AMBITIOUS ? 1.3 : 1;
+    const mother = p.slot(p.mother[i]), father = p.slot(p.father[i]);
+    const nearKin = (id: number) => (mother >= 0 && p.sett[mother] === id) || (father >= 0 && p.sett[father] === id);
+    const mentor=p.slot(p.mentor[i]);
+    const appeal = (t: Settlement) => foodWeight*t.foodRatio + incomeWeight*t.avgInc/Math.max(.1,t.foodPrice) + (nearKin(t.id) ? .6 : 0) + (mentor>=0 && p.sett[mentor]===t.id ? p.trust[i]*.12 : 0) - (Y-t.raided < 5 ? (p.traits[i]&T_CAUTIOUS ? 1 : .5) : 0);
+    let best: Settlement | null = null;
+    const threshold = appeal(s) * 1.15;
+    let bv = threshold;
+    for (const t of settsNear(s.x, s.y, 30)) { if (t === s || (t.culture !== s.culture && t.polity !== s.polity)) continue; const v = appeal(t) + R() * .2; if (v > bv) { bv = v; best = t; } }
+    if (best) { moveTo(i, best); addEv(p.uid[i], Ev.MOVED, best.id, nearKin(best.id) && !nearKin(s.id) ? 3 : remembersHunger && best.foodRatio > s.foodRatio ? 1 : best.avgInc / Math.max(.1,best.foodPrice) > s.avgInc / Math.max(.1,s.foodPrice) ? 2 : 0); s.moved++; }
   }
 }
 function marry(m: number, w: number) { const p = P(); p.spouse[m] = p.uid[w]; p.spouse[w] = p.uid[m]; p.spouseSl[m] = w; p.spouseSl[w] = m; addEv(p.uid[m], Ev.MARRIED, p.uid[w]); addEv(p.uid[w], Ev.MARRIED, p.uid[m]); }
@@ -183,7 +222,7 @@ export function tick(visual: boolean) {
   if (R() < .02) S.droughts.push({ x: ri(0, W), y: ri(0, H), r: ri(20, 60), end: Y + ri(5, 25) }); S.droughts = S.droughts.filter(d => d.end > Y);
   for (let k = S.pendPlague.length - 1; k >= 0; k--) { const q = S.pendPlague[k]; if (q.y <= Y) { S.pendPlague.splice(k, 1); plagueHit(S.setts[q.s], q.name, false); } }
   peopleYear();
-  for (const s of S.setts) if (s.alive) economy(s, S.pols[s.polity]);
+  for (const s of S.setts) if (s.alive) { economy(s, S.pols[s.polity]); communityYear(s); }
   tradeYear(visual);
   for (const pol of S.pols) if (pol.alive) polityYear(pol);
   diplomacy();
@@ -196,10 +235,11 @@ export function tick(visual: boolean) {
     if (s.camp) { if ((s.pop >= 30 && s.foodRatio < .97 && R() < .06) || (s.pop > 45 && R() < .03)) found(s, .4, 7, 15); else if (s.foodRatio < .8 && R() < .2) moveCamp(s); }
     else if (((s.foodRatio < .93 && s.pop > 100) || s.pop > 3000) && R() < .05) found(s, .2, 10, pol.techs.has('sailing') ? 30 : 22);
     if (s.foodRatio < .75 && s.pop > 80 && Y - s.lastFam > 30) { s.lastFam = Y; sHist(s, 'Famine.'); log(pol, `Famine struck ${sTok(s)}.`, pol.id === S.player ? 1 : 0); }
-    if (!pol.techs.has('medicine') && s.pop > 1200 && R() < .0008) plagueHit(s, `the ${pick(PLAGUE_A)} ${pick(PLAGUE_B)}`, true);
+    if (!pol.techs.has('medicine') && s.pop > 1200 && R() < .0008 * (s.jobN[Jb.HERDER]>s.pop*.08 ? 1.25 : 1)) plagueHit(s, `the ${pick(PLAGUE_A)} ${pick(PLAGUE_B)}`, true);
   }
   if (Y % 10 === 0) { computeContacts(); newRoutes(); decayMap(); }
   if (S.needOwn && Y % 3 === 0) recomputeOwn();
+  if (Y % 50 === 0) recordHistory();
 }
 
 // ---------- a fresh world ----------
@@ -225,7 +265,7 @@ export function startWorld(seed: number, origin: number) {
     s.pop = s.res.length; setRuler(pol, chief, 'first'); s.founder = P().uid[chief]; addEv(P().uid[chief], Ev.FOUNDED, s.id);
     sHist(s, `The ${cu.name} made camp here under ${fullName(chief)}.`);
   }
-  S.player = 0; rebuildGrid(); recomputeOwn();
+  S.player = 0; rebuildGrid(); recomputeOwn(); recordHistory();
   for (const s of S.setts) s.stock[Gd.FORAGE] = s.pop;
   const pol = S.pols[0]; log(pol, `${cTokCap(pol)}, a band of ${S.setts[0].pop} hunter-gatherers led by ${pLinkSlot(P().slot(pol.ruler))}, made camp at ${sTok(S.setts[0])}.`, 1);
 }
