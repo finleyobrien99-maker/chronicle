@@ -66,6 +66,10 @@ Only needed if you change `tools/build_earth.py`. Put these in `tools/earthsrc/`
   - `sim.ts` the yearly tick: births, deaths, marriage, jobs, migration, towns splitting and moving
   - `economy.ts` markets, production, consumption, prices, wages, what gets built
   - `polity.ts` peoples, rulers and succession, research, diplomacy, war
+  - `war.ts` musters named residents, provisions them and moves armies and fleets on the tile map
+  - `treaties.ts` records war aims, scores, peace terms, hostages and tribute
+  - `battle.ts`, `siege.ts` and `aftermath.ts` resolve battles, blockades, conquest, refugees and occupied towns
+  - `warquery.ts` and `src/shared/war.ts` supply map snapshots and the reports shown by `src/ui/warpanes.ts`
   - `people.ts` names, families, life events, life stories
   - `bonds.ts` friends, rivals, patrons, and the needs behind people's choices
   - `community.ts` teachings, granary councils, grievances and spokespeople
