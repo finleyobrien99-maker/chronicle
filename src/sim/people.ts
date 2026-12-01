@@ -52,7 +52,7 @@ export function spawn(s: Settlement, age: number, sex: number, family: number, f
   const caregiver=p.slot(mother || father);
   p.belief[i]=caregiver>=0 ? p.belief[caregiver] : 0;
   p.mentor[i]=0; p.trust[i]=0;
-  p.lastHunger[i] = -1000000;
+  p.lastHunger[i] = -1000000; p.friend[i] = 0; p.rival[i] = 0; p.grudge[i] = 0; p.patron[i] = 0; p.clients[i] = 0;
   p.uid[i] = uid; p.uidSlot.set(uid, i); p.sex[i] = sex; p.born[i] = S.year - age; p.sett[i] = s.id; p.father[i] = father; p.mother[i] = mother; p.spouse[i] = 0; p.spouseSl[i] = -1;
   p.job[i] = age < 15 ? Jb.CHILD : age >= 60 ? Jb.ELDER : (s.camp ? (R() < .5 ? Jb.FORAGER : Jb.HUNTER) : Jb.FARMER);
   p.skill[i] = age < 15 ? 0 : .5 + R() * .4; p.wealth[i] = 0; p.health[i] = .9; p.hunger[i] = 0; p.culture[i] = s.culture; p.family[i] = family;
@@ -76,6 +76,10 @@ export function birth(mother: number, father: number) {
 export function die(slot: number, cause: number, place = -1) {
   const p = P(), d = S.dead, uid = p.uid[slot];
   addEv(uid, Ev.DIED, cause, place >= 0 ? place : p.sett[slot]);
+  // friends mourn, patrons lose a client, rivals are left with nothing to hate
+  const fs = p.slot(p.friend[slot]); if (fs >= 0 && p.friend[fs] === uid) { addEv(p.uid[fs], Ev.MOURNED, uid); p.friend[fs] = 0; p.health[fs] = Math.max(.2, p.health[fs] - .05); }
+  const ps = p.slot(p.patron[slot]); if (ps >= 0 && p.clients[ps]) p.clients[ps]--;
+  const rs = p.slot(p.rival[slot]); if (rs >= 0 && p.rival[rs] === uid) { p.rival[rs] = 0; p.grudge[rs] = 0; }
   // spouse becomes widowed
   const sp = p.spouseSl[slot]; if (sp >= 0) { addEv(p.uid[sp], Ev.WIDOWED, uid); p.spouseSl[sp] = -1; }
   if (sp >= 0 && p.wealth[slot] > 0) {
@@ -141,6 +145,15 @@ function evText(t: number, a: number, b: number, sex: number): string {
     case Ev.CONVERTED: return `Took up ${S.beliefs[b].name} after hearing ${pLink(a)}.`;
     case Ev.APPRENTICE: return `Learned the ${JOBS[b].name.toLowerCase()} trade from ${pLink(a)}.`;
     case Ev.MOVED: return `Moved to ${sLink(a)}${['', ' seeking reliable food after going hungry', ' seeking better earnings', ' to live near a parent', ' to settle with a spouse'][b] ?? ''}.`;
+    case Ev.FRIEND: return `Became close friends with ${pLink(a)}.`;
+    case Ev.RIVAL: return `Fell out with ${pLink(a)}${b === 1 ? ', a rival in the same trade' : b === 2 ? ' over who should lead' : b === 3 ? ' in a bitter quarrel' : ''}.`;
+    case Ev.PATRON: return `Found a patron in ${pLink(a)}.`;
+    case Ev.CLIENT: return `Took ${pLink(a)} under their wing.`;
+    case Ev.MOURNED: return `Mourned their friend ${pLink(a)}.`;
+    case Ev.KILLED: return `Killed their rival ${pLink(a)}.`;
+    case Ev.FLED: return `Fled the danger in ${sLink(a)} for ${sLink(b)}.`;
+    case Ev.RECONCILED: return `Made peace with their old rival ${pLink(a)}.`;
+    case Ev.USURPED: return `Seized power from the rightful heir, ${pLink(a)}.`;
     case Ev.INHERITED: return `Inherited savings worth about ${b} from ${pLink(a)}.`;
     case Ev.FOUNDED: return `Led settlers to found ${sLink(a)}.`;
     case Ev.RULER: return `Became ${b ? 'ruler' : 'leader'} of ${polLink(a)}.`;
@@ -166,6 +179,8 @@ function evText(t: number, a: number, b: number, sex: number): string {
 let polLink: (id: number) => string = () => '';
 export function setPolLink(f: (id: number) => string) { polLink = f; }
 
+let bondsOf: (sl: number) => any = () => null, needsOf: (sl: number) => any = () => null;
+export function setBondQueries(b: (sl: number) => any, n: (sl: number) => any) { bondsOf = b; needsOf = n; }
 export function lifeStory(uid: number) {
   const rec = personRec(uid); if (!rec) return null;
   let evs: [number, number, number, number][] | undefined = S.notableEv.get(uid);
@@ -180,6 +195,7 @@ export function lifeStory(uid: number) {
     skill: sl >= 0 ? p.skill[sl] : 0, wealth: sl >= 0 ? p.wealth[sl] : 0, health: sl >= 0 ? p.health[sl] : 0, income: sl >= 0 ? p.income[sl] : 0, hunger: sl >= 0 ? p.hunger[sl] : 0,
     belief: sl>=0 ? S.beliefs[p.belief[sl]] : null,
     mentor: sl >= 0 && p.mentor[sl] ? pLink(p.mentor[sl]) : '', trust: sl >= 0 ? p.trust[sl] : 0,
+    bonds: sl >= 0 ? bondsOf(sl) : null, needs: sl >= 0 ? needsOf(sl) : null,
     lastHunger: sl >= 0 && p.lastHunger[sl] > -1000000 ? p.lastHunger[sl] : null,
     traits: traitList(rec.traits), notable: !!(rec.flags & F_NOTABLE), flags: rec.flags, title: titles.get(uid) ?? '',
     sett: S.setts[rec.sett] ? sTok(S.setts[rec.sett]) : '', settId: rec.sett, polity: S.setts[rec.sett] ? polLink(S.setts[rec.sett].polity) : '', culture: S.cults[rec.culture]?.name ?? '',

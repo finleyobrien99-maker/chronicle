@@ -11,6 +11,8 @@ import { newRoutes, tradeYear } from './trade';
 
 import { recordHistory } from './history';
 import { communityYear } from './community';
+import { bondsYear, prestigePull, danger, belongsHere, bondsOf, needs } from './bonds';
+import { setBondQueries } from './people';
 const P = () => S.ppl;
 export const MAXS = 700;
 export const SOFT_CAP = 150000; // keeps the browser fast: births slow as the world nears this many people
@@ -99,6 +101,7 @@ function chooseJob(i: number, s: Settlement, pol: Polity, open: number[], first:
     if (first && j === pj) v *= 1.4;
     if (t & 1024 && (j === Jb.SOLDIER || j === Jb.MINER || j === Jb.QUARRIER)) v *= 1.15; if (t & 256 && j === Jb.SCHOLAR) v *= 1.3; if (t & 8 && j === Jb.PRIEST) v *= 1.4;
     if (t & 16 && j === Jb.MERCHANT) v *= 1.3; if (t & 32 && j === Jb.SOLDIER) v *= 1.3;
+    v *= prestigePull(i, j);
     v *= .85 + R() * .3; if (j === cur) curV = v; if (v > bv) { bv = v; best = j; }
   }
   if (best < 0) return;
@@ -131,7 +134,7 @@ function peopleYear() {
   const open: (number[] | undefined)[] = []; const med: number[] = [];
   for (const pol of S.pols) med[pol.id] = pol.techs.has('computers') ? .15 : pol.techs.has('electricity') ? .25 : pol.techs.has('medicine') ? .45 : 1;
   const capF = clamp(1.4 - p.count / SOFT_CAP, .05, 1);
-  const singles = new Map<number, [number[], number[]]>(); const births: [number, number][] = []; const movers: number[] = [];
+  const singles = new Map<number, [number[], number[]]>(); const births: [number, number][] = []; const movers: number[] = []; const refugees: number[] = [];
   for (let i = 0; i < p.hi; i++) {
     if (!p.alive[i]) continue;
     let s = S.setts[p.sett[i]];
@@ -169,7 +172,8 @@ function peopleYear() {
       if (R() < f) births.push([i, spS]);
     }
     // the poor and hungry go looking for a better life
-    if (age >= 16 && age <= 40 && spS < 0 && (s.foodRatio < .85 || p.income[i] < s.avgInc * .4) && R() < .05) movers.push(i);
+    if (age >= 16 && age <= 40 && spS < 0 && R() < .05 && (s.foodRatio < .85 || p.income[i] < s.avgInc * .4 || (R() < .3 && belongsHere(i) < .3))) movers.push(i);
+    else if (spS >= 0 && p.sex[i] === 1 && age >= 18 && !s.camp && R() < (p.traits[i] & T_CAUTIOUS ? .06 : .025) && danger(s) >= .6) refugees.push(i);
   }
   // births
   for (const [m, f] of births) {
@@ -204,13 +208,24 @@ function peopleYear() {
     const incomeWeight = p.traits[i] & T_AMBITIOUS ? 1.3 : 1;
     const mother = p.slot(p.mother[i]), father = p.slot(p.father[i]);
     const nearKin = (id: number) => (mother >= 0 && p.sett[mother] === id) || (father >= 0 && p.sett[father] === id);
-    const mentor=p.slot(p.mentor[i]);
-    const appeal = (t: Settlement) => foodWeight*t.foodRatio + incomeWeight*t.avgInc/Math.max(.1,t.foodPrice) + (nearKin(t.id) ? .6 : 0) + (mentor>=0 && p.sett[mentor]===t.id ? p.trust[i]*.12 : 0) - (Y-t.raided < 5 ? (p.traits[i]&T_CAUTIOUS ? 1 : .5) : 0);
+    const mentor=p.slot(p.mentor[i]), friend=p.slot(p.friend[i]), patron=p.slot(p.patron[i]);
+    const appeal = (t: Settlement) => (friend>=0 && p.sett[friend]===t.id ? .5 : 0) + (patron>=0 && p.sett[patron]===t.id ? .4 : 0) + (p.belief[i] && t.majority===p.belief[i] ? .3 : 0) + foodWeight*t.foodRatio + incomeWeight*t.avgInc/Math.max(.1,t.foodPrice) + (nearKin(t.id) ? .6 : 0) + (mentor>=0 && p.sett[mentor]===t.id ? p.trust[i]*.12 : 0) - (Y-t.raided < 5 ? (p.traits[i]&T_CAUTIOUS ? 1 : .5) : 0);
     let best: Settlement | null = null;
     const threshold = appeal(s) * 1.15;
     let bv = threshold;
     for (const t of settsNear(s.x, s.y, 30)) { if (t === s || (t.culture !== s.culture && t.polity !== s.polity)) continue; const v = appeal(t) + R() * .2; if (v > bv) { bv = v; best = t; } }
     if (best) { moveTo(i, best); addEv(p.uid[i], Ev.MOVED, best.id, nearKin(best.id) && !nearKin(s.id) ? 3 : remembersHunger && best.foodRatio > s.foodRatio ? 1 : best.avgInc / Math.max(.1,best.foodPrice) > s.avgInc / Math.max(.1,s.foodPrice) ? 2 : 0); s.moved++; }
+  }
+  // families flee raids, plague and war for somewhere safer, taking their children
+  for (const i of refugees) {
+    if (!p.alive[i]) continue; const s = S.setts[p.sett[i]]; const here = danger(s);
+    let best: Settlement | null = null, bv = -1e9;
+    for (const t of settsNear(s.x, s.y, 25)) { if (t === s || t.camp || (t.culture !== s.culture && t.polity !== s.polity)) continue; const v = (here - danger(t)) * 3 + t.foodRatio - (t.pop > s.pop * 3 ? .3 : 0) + R() * .3; if (danger(t) < here && v > bv) { bv = v; best = t; } }
+    if (!best) continue;
+    const sp = p.spouseSl[i]; const fam = [i]; if (sp >= 0 && p.sett[sp] === s.id) fam.push(sp);
+    for (const k of s.res) if (p.alive[k] && p.sett[k] === s.id && Y - p.born[k] < 15 && (p.father[k] === p.uid[i] || (sp >= 0 && p.mother[k] === p.uid[sp]))) fam.push(k);
+    for (const k of fam) { moveTo(k, best); if (k !== i) addEv(p.uid[k], Ev.MOVED, best.id, 5); }
+    addEv(p.uid[i], Ev.FLED, s.id, best.id); s.moved += fam.length;
   }
 }
 function marry(m: number, w: number) { const p = P(); p.spouse[m] = p.uid[w]; p.spouse[w] = p.uid[m]; p.spouseSl[m] = w; p.spouseSl[w] = m; addEv(p.uid[m], Ev.MARRIED, p.uid[w]); addEv(p.uid[w], Ev.MARRIED, p.uid[m]); }
@@ -222,7 +237,7 @@ export function tick(visual: boolean) {
   if (R() < .02) S.droughts.push({ x: ri(0, W), y: ri(0, H), r: ri(20, 60), end: Y + ri(5, 25) }); S.droughts = S.droughts.filter(d => d.end > Y);
   for (let k = S.pendPlague.length - 1; k >= 0; k--) { const q = S.pendPlague[k]; if (q.y <= Y) { S.pendPlague.splice(k, 1); plagueHit(S.setts[q.s], q.name, false); } }
   peopleYear();
-  for (const s of S.setts) if (s.alive) { economy(s, S.pols[s.polity]); communityYear(s); }
+  for (const s of S.setts) if (s.alive) { economy(s, S.pols[s.polity]); communityYear(s); bondsYear(s); }
   tradeYear(visual);
   for (const pol of S.pols) if (pol.alive) polityYear(pol);
   diplomacy();
@@ -272,3 +287,4 @@ export function startWorld(seed: number, origin: number) {
 setDeathHook(uid => { for (const pol of S.pols) if (pol.alive && pol.ruler === uid) { succeed(pol, uid); break; } });
 setPolLink(id => S.pols[id] ? cTok(S.pols[id]) : '');
 export { F_PRODIGY };
+setBondQueries(bondsOf, needs);

@@ -6,6 +6,7 @@ import { hash, R, ri, pick, clamp } from './rng';
 import { newLang, mutateLang, word } from './names';
 import { addEv, makeNotable, pLinkSlot, pLink, titles, die, fullName, nameOfUid, epithets } from './people';
 import { lineTiles, ruinAt, settsNear } from './tiles';
+import { following } from './bonds';
 
 export const cTok = (p: Polity) => `[[c:${p.id}:${civName(p)}]]`;
 export const cTokCap = (p: Polity) => { const n = civName(p); return `[[c:${p.id}:${n[0].toUpperCase() + n.slice(1)}]]`; };
@@ -69,7 +70,7 @@ function livingChildren(uid: number, p: Polity) {
 }
 function bestCommoner(p: Polity, s: Settlement | undefined, minAge = 25) {
   const P = S.ppl; let best = -1, bs = -1;
-  for (const i of s ? s.res : []) { if (!P.alive[i] || P.sett[i] !== s!.id) continue; const age = S.year - P.born[i]; if (age < minAge) continue; const sc = P.wealth[i] + P.skill[i] * 10 + (P.job[i] === Jb.NOBLE ? 50 : 0) + R() * 5 + (age > 35 ? 5 : 0); if (sc > bs) { bs = sc; best = i; } }
+  for (const i of s ? s.res : []) { if (!P.alive[i] || P.sett[i] !== s!.id) continue; const age = S.year - P.born[i]; if (age < minAge) continue; const sc = P.wealth[i] + P.skill[i] * 10 + (P.job[i] === Jb.NOBLE ? 50 : 0) + following(i) * 8 + R() * 5 + (age > 35 ? 5 : 0); if (sc > bs) { bs = sc; best = i; } }
   return best;
 }
 export function succeed(p: Polity, deadUid: number) {
@@ -87,6 +88,15 @@ export function succeed(p: Polity, deadUid: number) {
   } else { h = bestCommoner(p, cap, 30); how = 'was chosen by the elders'; }
   if (h < 0) for (const s of p.list) { h = bestCommoner(p, s, 18); if (h >= 0) break; }
   if (h < 0) return;
+  // an heir's bitter rival with a following of their own may grab the throne instead
+  if (!p.rep && p.era >= 2 && how.startsWith('inherited')) {
+    const P = S.ppl, u = P.slot(P.rival[h]);
+    if (u >= 0 && P.grudge[u] > 100 && (P.traits[u] & 1) && following(u) >= 2 && S.setts[P.sett[u]]?.polity === p.id && S.year - P.born[u] >= 18 && R() < .35) {
+      const heir = P.uid[h]; addEv(P.uid[u], Ev.USURPED, heir); makeNotable(u); setRuler(p, u, 'usurped');
+      log(p, `${deadTitle} ${deadName} of ${cTok(p)} died. Their heir ${pLinkSlot(h)} was pushed aside by a bitter rival, ${pLinkSlot(u)}, who seized the throne with the backing of their clients.`, S.player === p.id ? 2 : 1);
+      return;
+    }
+  }
   setRuler(p, h, how);
   log(p, `${deadTitle} ${deadName} of ${cTok(p)} died. ${pLinkSlot(h)} ${how}.`, S.player === p.id ? 1 : 0);
 }
@@ -174,7 +184,8 @@ function civilWar(p: Polity, cap: Settlement) {
   const nc = newPolity(p, take[0].culture); for (const t of take) { t.polity = nc.id; sHist(t, `Rose in rebellion against ${civName(p)}.`); }
   nc.capital = take[0].id; nc.nS = take.length; nc.list = take; p.list = p.list.filter(s => !take.includes(s)); updateGov(nc);
   const spokesman=S.ppl.slot(take[0].speaker);
-  const h = spokesman>=0 && S.ppl.sett[spokesman]===take[0].id ? spokesman : bestCommoner(nc, take[0], 25); if (h >= 0) { setRuler(nc, h, 'rebel'); epithets.set(S.ppl.uid[h], 'the Rebel'); }
+  const rs = S.ppl.slot(p.ruler), foe = rs >= 0 ? S.ppl.slot(S.ppl.rival[rs]) : -1, foeHere = foe >= 0 && take.some(t => t.id === S.ppl.sett[foe]);
+  const h = foeHere ? foe : spokesman>=0 && S.ppl.sett[spokesman]===take[0].id ? spokesman : bestCommoner(nc, take[0], 25); if (h >= 0) { setRuler(nc, h, 'rebel'); epithets.set(S.ppl.uid[h], 'the Rebel'); }
   S.needOwn = true;
   log(p, `Civil war! ${h >= 0 ? pLinkSlot(h) : 'Rebels'} led ${take.length} settlements to break away from ${cTok(p)}, forming ${cTok(nc)}.`, 2);
   const r = getRel(p.id, nc.id); r.r = -80; r.met = true; p.contacts.add(nc.id); nc.contacts.add(p.id); declare(r, p, nc);

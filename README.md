@@ -13,6 +13,9 @@ real family lines, and their discoveries are made by actual people. You get 5 go
 
 - **Every person is an individual.** Each has parents, a spouse, children, a job, a skill level that grows with
   experience, savings, health, personality traits and a life story. Click anyone to read it.
+- **Friends, rivals and patrons.** Neighbours become friends, fall out, or take youngsters under their wing.
+  Grudges can end in murder or a stolen throne. Everyone weighs food, safety, belonging and standing when
+  deciding whether to stay, move or flee.
 - **A real economy.** Each settlement has a market with stocks and prices for 22 goods (grain, fish, timber, clay,
   pottery, cloth, tools, copper, tin, bronze, iron, weapons, gold, coal, steel, machinery…). Workers produce, crafters
   turn inputs into goods, households consume, prices follow supply and demand, and people drift towards the jobs
@@ -64,6 +67,8 @@ Only needed if you change `tools/build_earth.py`. Put these in `tools/earthsrc/`
   - `economy.ts` markets, production, consumption, prices, wages, what gets built
   - `polity.ts` peoples, rulers and succession, research, diplomacy, war
   - `people.ts` names, families, life events, life stories
+  - `bonds.ts` friends, rivals, patrons, and the needs behind people's choices
+  - `community.ts` teachings, granary councils, grievances and spokespeople
   - `trade.ts`, `tiles.ts`, `god.ts`, `query.ts`, `worker.ts`
 - `src/render/map.ts` draws the world with Canvas 2D: terrain, territories, buildings, roads, rivers, walking people.
 - `src/ui/` the sidebar panels. `src/shared/data.ts` holds every table (biomes, goods, jobs, buildings, techs).

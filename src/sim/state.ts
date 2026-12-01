@@ -12,6 +12,8 @@ export class People {
   mentor!: Int32Array;
   trust!: Uint8Array;
   lastHunger!: Int32Array;
+  // relationships: one close friend, one rival (with a grudge), one patron; patrons count their clients
+  friend!: Int32Array; rival!: Int32Array; grudge!: Uint8Array; patron!: Int32Array; clients!: Uint8Array;
   uid!: Int32Array; sex!: Uint8Array; born!: Int16Array; sett!: Int32Array; father!: Int32Array; mother!: Int32Array; spouse!: Int32Array;
   job!: Uint8Array; skill!: Float32Array; wealth!: Float32Array; health!: Float32Array; hunger!: Uint8Array; culture!: Int16Array;
   name!: Int32Array; family!: Int32Array; traits!: Uint16Array; flags!: Uint8Array; jobYears!: Uint8Array; alive!: Uint8Array; income!: Float32Array; lastEv!: Int32Array; spouseSl!: Int32Array;
@@ -27,6 +29,7 @@ export class People {
     this.belief = f(Uint32Array,this.belief);
     this.mentor = f(Int32Array,this.mentor); this.trust = f(Uint8Array,this.trust);
     this.lastHunger = f(Int32Array, this.lastHunger);
+    this.friend = f(Int32Array, this.friend); this.rival = f(Int32Array, this.rival); this.grudge = f(Uint8Array, this.grudge); this.patron = f(Int32Array, this.patron); this.clients = f(Uint8Array, this.clients);
     this.cap = cap;
   }
   alloc(): number { let i = this.free.pop(); if (i === undefined) { if (this.hi >= this.cap) this.grow(this.cap * 2); i = this.hi++; } this.alive[i] = 1; this.count++; return i; }

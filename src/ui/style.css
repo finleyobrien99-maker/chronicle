@@ -85,3 +85,7 @@ table.mkt{width:100%;border-collapse:collapse;font-size:13px}.mkt th{text-align:
 .atlas-caption{display:flex;justify-content:space-between;color:var(--mut);font-size:12px;margin:12px 0 6px}
 .atlas-list button{padding:8px 12px}.atlas-list small{display:block;white-space:normal}
 .atlas-list button>span:last-child{font-variant-numeric:tabular-nums}
+
+.needs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.need{background:var(--chip);border-radius:8px;padding:6px 8px;border-left:3px solid #4f8a72}.need span{display:block;color:var(--mut);font-size:12px}.need b{font-size:14px}
+.need.mid{border-left-color:#c9a24a}.need.bad{border-left-color:var(--acc)}
