@@ -3,7 +3,7 @@ import { seedWarWorld } from './warworld';
 import { S } from '../src/sim/state';
 import { tick } from '../src/sim/sim';
 import { startWar,makePeace } from '../src/sim/polity';
-import { armyYear } from '../src/sim/war';
+import { armyYear,muster } from '../src/sim/war';
 import { beginSiege,siegeYear } from '../src/sim/siege';
 import { checkpoint,restore } from '../src/sim/checkpoint';
 import { economy } from '../src/sim/economy';
@@ -43,5 +43,18 @@ function fixture(){
   S.pols[b.polity].techs.add('gunpowder');b.morale=1;b.equipment=1;
   a.status=b.status='fighting';a.opponent=b.id;b.opponent=a.id;b.x=t.x;b.y=t.y;
   armyYear();assert.equal(s.outcome,'relief');assert.equal(t.siege,-1);
+}
+{
+  const {a,t}=fixture(), defender=S.pols[t.polity],attacker=S.pols[a.polity];
+  const garrison=defender.list.find(s=>s!==t && s.alive && s.adults>=4);
+  const donor=garrison??S.setts.filter(s=>s.alive && s!==t && s.adults>=8 && s.polity!==attacker.id).sort((p,q)=>Math.hypot(p.x-t.x,p.y-t.y)-Math.hypot(q.x-t.x,q.y-t.y))[0];
+  assert.ok(donor);
+  donor.polity=defender.id;defender.list=[t,donor];
+  const existing=S.armies.filter(b=>b.polity===defender.id && b.campaign===a.campaign);
+  assert.ok(existing.length);
+  const relief=muster(defender,attacker);
+  assert.ok(relief?.relief);assert.equal(relief.goal,t.id);assert.equal(relief.home,donor.id);
+  assert.equal(muster(defender,attacker),undefined);
+  for(const other of existing)assert.ok(other.soldiers.every(uid=>!relief.soldiers.includes(uid)));
 }
 console.log('Sieges held for multiple years. Starvation, assault, peace and a relieving army all ended the siege.');

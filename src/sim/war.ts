@@ -47,10 +47,11 @@ function drawFood(s: Settlement, amount: number) {
 export function muster(pol: Polity, enemy: Polity) {
   const war = key(pol.id, enemy.id),
     p = S.ppl;
-  if (S.armies.some((a) => a.war === war && a.polity === pol.id && a.status !== 'disbanded')) return;
   const record = S.wars[S.rels.get(war)?.current ?? -1];
   if (!record) return;
   const relief = pol.list.find((t) => t.siege >= 0 && S.sieges[t.siege]?.war === record?.id);
+  // A town under siege can call a second force from its neighbours while the field army is away.
+  if (S.armies.some(a => a.campaign===record.id && a.polity===pol.id && a.status!=='disbanded' && (!relief || a.relief))) return;
   let home: Settlement | undefined,
     target: Settlement | undefined,
     closest = Infinity;
@@ -369,7 +370,8 @@ export function armyYear() {
       else {
         const t = S.setts[a.goal];
         if (t.walls || t.cnt[Bd.WALL]) {
-          if (!beginSiege(a, t)) returnHome(a);
+          if (beginSiege(a, t)) muster(S.pols[t.polity], S.pols[a.polity]);
+          else returnHome(a);
         } else a.status = 'fighting';
       }
     }
