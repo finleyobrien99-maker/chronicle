@@ -27,15 +27,17 @@ class Batches {
   private c = new Color();
   constructor(private group: Group) {}
   begin() { for (const b of this.map.values()) b.n = 0; }
-  push(geo: BufferGeometry, m: Matrix4, tint: number, colour?: Color) {
+  push(geo: BufferGeometry, m: Matrix4, tint: number, colour?: Color, army?: number) {
     let b = this.map.get(geo);
     if (!b) { b = { mesh: this.make(geo, 64), n: 0 }; this.map.set(geo, b); }
     if (b.n >= b.mesh.instanceMatrix.count) {
       const bigger = this.make(geo, b.mesh.instanceMatrix.count * 2);
       bigger.instanceMatrix.array.set(b.mesh.instanceMatrix.array);
       bigger.instanceColor!.array.set(b.mesh.instanceColor!.array);
+      bigger.userData=b.mesh.userData;
       this.group.remove(b.mesh); b.mesh.dispose(); b.mesh = bigger;
     }
+    if(army!==undefined)(b.mesh.userData.armies??=[])[b.n]=army;
     b.mesh.setMatrixAt(b.n, m);
     b.mesh.setColorAt(b.n++, colour ?? this.c.setRGB(tint, tint, tint * .98));
   }
@@ -169,6 +171,9 @@ export class Globe {
       pointer = -1;
       if (!this.history && travel < 5) {
         const rect=canvas.getBoundingClientRect(), view=this.camera.view;
+        this.ray.setFromCamera(new Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),view);
+        const hit=this.ray.intersectObjects(this.forces.children,false).find(h=>h.instanceId!==undefined && h.object.userData.armies && h.point.dot(view.position)>=h.point.lengthSq());
+        if(hit && this.onArmy(hit.object.userData.armies[hit.instanceId!]))return;
         for(const a of G.war.armies){
           surfacePoint(a.x,a.y,this.flagPoint);
           if(this.flagPoint.dot(view.position)<this.flagPoint.lengthSq())continue;
@@ -207,18 +212,18 @@ export class Globe {
       const rgb=G.polCol[a.polity]??[215,177,111];
       const tint=this.forceTint.setStyle('rgb('+rgb.join(',')+')');
       const scale=Math.max(1.6,distance*12);
-      batch.push(a.naval?models.boat:models.flag,frameAt(a.x,a.y,m,scale),1,tint);
+      batch.push(a.naval?models.boat:models.flag,frameAt(a.x,a.y,m,scale),1,tint,a.id);
       if(distance>.23 || Math.hypot(cx-a.x,cy-a.y)>30)continue;
       const count=Math.min(a.naval?8:48,a.size);
       for(let i=0;i<count;i++){
         const x=a.x+((i%6)-Math.min(5,count-1)/2)*.12,y=a.y+(.5+Math.floor(i/6))*.12;
-        batch.push(a.naval?models.boat:models.soldier,frameAt(x,y,m,a.naval?.65:1.3),1,tint);
+        batch.push(a.naval?models.boat:models.soldier,frameAt(x,y,m,a.naval?.65:1.3),1,tint,a.id);
       }
     }
     for(const s of scene?.sieges??[])for(let i=0;i<12;i++){
       const angle=i*Math.PI/6,r=Math.max(s.radius,distance*1.8);
       if(isWater(G.earth.biome[Math.round(Math.floor(s.tile/W)+r*Math.sin(angle))*W+Math.round(s.tile%W+r*Math.cos(angle))]))continue;
-      batch.push(models.tent,frameAt(s.tile%W+r*Math.cos(angle),Math.floor(s.tile/W)+r*Math.sin(angle),m,Math.max(1,distance*5),angle),.95);
+      batch.push(models.tent,frameAt(s.tile%W+r*Math.cos(angle),Math.floor(s.tile/W)+r*Math.sin(angle),m,Math.max(1,distance*5),angle),.95,undefined,s.army);
     }
     for(const b of scene?.battles??[])batch.push(models.scar,frameAt(b.tile%W,Math.floor(b.tile/W),m,.45,0,.000012,.035),1,this.forceTint.setHex(0x543527));
     batch.end();
