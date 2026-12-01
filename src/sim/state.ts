@@ -96,6 +96,7 @@ export interface Traveller { path: number[]; kind: 'caravan' | 'settlers' | 'arm
 export interface LogEntry { y: number; p: number; t: string; imp: number }
 
 export const S = {
+  battles:[] as import('./battle').Report[],captives:new Map<number,import('./battle').Captive>(),
   warStats:{raised:0,enlisted:0,largest:0,sieges:0,fallen:0,lifted:0,relieved:0,conquests:0,revolts:0,refugees:0,deaths:0,battles:0},
   wars:[] as import('./treaties').WarRecord[],treaties:[] as import('./treaties').Treaty[],activeTreaties:[] as import('./treaties').Treaty[],
   armies:[] as import('./war').Army[], nextArmy:1,

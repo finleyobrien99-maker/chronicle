@@ -166,6 +166,9 @@ function evText(t: number, a: number, b: number, sex: number): string {
     case Ev.FOUNDED: return `Led settlers to found ${sLink(a)}.`;
     case Ev.RULER: return `Became ${b ? 'ruler' : 'leader'} of ${polLink(a)}.`;
     case Ev.INVENTED: return `Discovered ${TECHS[a].n.toLowerCase()}.`;
+    case Ev.PRISONER: return `Was taken captive at ${sLink(a)}.`;
+    case Ev.RANSOMED: return `Was ransomed and returned to ${sLink(a)}.`;
+    case Ev.EXCHANGED: return `Was released and returned to ${sLink(a)}.`;
     case Ev.LEVIED: return `Left ${sLink(a)} to march towards ${sLink(b)}.`;
     case Ev.RETURNED: return `Returned from service to ${sLink(a)}.`;
     case Ev.DESERTED: return `Left the hungry army and returned to ${sLink(a)}.`;

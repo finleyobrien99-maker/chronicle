@@ -1,3 +1,4 @@
+import { settleBattle,freeCaptives } from './battle';
 import { Bd, B_MOVE, Dc, Ev, Gd, Jb, R_HORSE, W } from '../shared/data';
 import { S, F_GENERAL, F_VETERAN, key, log, sHist, sTok, type Polity, type Settlement } from './state';
 import { R, clamp } from './rng';
@@ -8,7 +9,7 @@ export interface Army {
   id:number; polity:number; commander:number; soldiers:number[]; home:number;
   x:number; y:number; path:number[]; step:number; goal:number; supply:number;
   morale:number; strength:number; status:'mustering'|'marching'|'besieging'|'fighting'|'returning'|'disbanded';
-  war:number; raised:number; veterans:boolean; loot:number; equipment:number;
+  opponent:number; foughtYear:number; war:number; raised:number; veterans:boolean; loot:number; equipment:number;
 }
 
 function drawFood(s:Settlement, amount:number){
@@ -54,7 +55,7 @@ export function muster(pol:Polity,enemy:Polity){
   home.stock[Gd.WEAPONS]-=weapons;
   const supply=drawFood(home,slots.length*2.5);
   home.price[Gd.GRAIN]*=1+Math.min(.12,supply/Math.max(1,home.pop)*.2);
-  const a:Army={id,polity:pol.id,commander:p.uid[commander],soldiers,home:home.id,x:home.x,y:home.y,path,step:0,goal:target.id,supply,morale:.85,strength:slots.length,status:'mustering',war,raised:S.year,veterans:false,loot:0,equipment:weapons/slots.length};
+  const a:Army={id,polity:pol.id,commander:p.uid[commander],soldiers,home:home.id,x:home.x,y:home.y,path,step:0,goal:target.id,supply,morale:.85,strength:slots.length,status:'mustering',opponent:0,foughtYear:-1000000,war,raised:S.year,veterans:false,loot:0,equipment:weapons/slots.length};
   S.armies.push(a);S.warStats.raised++;S.warStats.enlisted+=soldiers.length;S.warStats.largest=Math.max(S.warStats.largest,soldiers.length);
   log(pol,`${pLink(a.commander)} mustered ${soldiers.length} people in ${sTok(home)} for a march to ${sTok(target)}.`,pol.id===S.player?1:0);
   return a;
@@ -95,18 +96,23 @@ function feed(a:Army){
   }
   return ration;
 }
-function march(a:Army,ration:number){
+function march(a:Army,ration:number,opponents:Army[]){ 
   const pol=S.pols[a.polity],home=S.setts[a.home];
   let distance=(pol.techs.has('combustion')?20:pol.techs.has('railways')?15:pol.techs.has('herding') && (home.st.res&R_HORSE)?8:5)*(.55+.45*ration);
   while(a.step+1<a.path.length){
     const tile=a.path[a.step+1],cost=Math.max(.28,B_MOVE[S.biome[tile]]/(1+lvl(tile)*.6));
     if(distance<cost && distance<1)break;
     distance-=cost;a.step++;a.x=tile%W;a.y=Math.floor(tile/W);
+    if(a.status==='marching'){
+      const b=opponents.find(b=>b.polity!==a.polity && b.status==='marching' && b.foughtYear!==S.year && Math.hypot(b.x-a.x,b.y-a.y)<=1.5);
+      if(b){a.opponent=b.id;b.opponent=a.id;a.status=b.status='fighting';break;}
+    }
     if(distance<=0)break;
   }
 }
 export function armyYear(){
-  const p=S.ppl;
+  const p=S.ppl;freeCaptives();
+  const fronts=new Map<number,Army[]>();for(const a of S.armies){const forces=fronts.get(a.war)??[];forces.push(a);fronts.set(a.war,forces);}
   for(const a of S.armies){
     if(a.status==='disbanded')continue;
     a.soldiers=a.soldiers.filter(uid=>{const i=p.slot(uid);return i>=0 && p.army[i]===a.id;});
@@ -116,14 +122,18 @@ export function armyYear(){
     if(!a.soldiers.length)continue;
     const ration=feed(a);a.strength=a.soldiers.length*(.5+a.morale)*(1+a.equipment*.3)*(.65+.35*ration);
     if(a.status==='mustering'){a.status='marching';continue;}
+    if(a.foughtYear===S.year)continue;
+    const front=fronts.get(a.war)!;
     if(a.status==='fighting'){
-      const t=S.setts[a.goal];
-      for(const uid of a.soldiers)addEv(uid,Ev.BATTLE,t.id);
-      const rel=S.rels.get(a.war),w=S.wars[rel?.current??-1];if(w)(a.polity===w.attacker?w.a:w.b).wins++;
-      a.veterans=true;sHist(t,`An army led by ${pLink(a.commander)} fought here.`);returnHome(a);continue;
+      const b=a.opponent?front.find(b=>b.id===a.opponent && b.status==='fighting' && b.opponent===a.id):undefined;
+      if(a.opponent && !b){a.opponent=0;a.status='marching';continue;}
+      const t=b?(S.setts[a.goal] && Math.hypot(a.x-S.setts[a.goal].x,a.y-S.setts[a.goal].y)<Math.hypot(a.x-S.setts[a.home].x,a.y-S.setts[a.home].y)?S.setts[a.goal]:S.setts[a.home]):S.setts[a.goal];
+      const report=settleBattle(a,b,t);a.opponent=0;
+      if(b){b.opponent=0;if(report.winner===b.polity)b.status='marching';else returnHome(b);}
+      if(b && report.winner===a.polity)a.status='marching';else returnHome(a);continue;
     }
-    march(a,ration);
-    if(a.step===a.path.length-1){if(a.status==='returning')disband(a);else a.status='fighting';}
+    march(a,ration,front);
+    if(!a.opponent && a.step===a.path.length-1){if(a.status==='returning')disband(a);else a.status='fighting';}
   }
   S.armies=S.armies.filter(a=>a.status!=='disbanded');
 }

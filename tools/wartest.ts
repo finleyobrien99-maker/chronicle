@@ -20,8 +20,12 @@ for (let y = 1; y <= years; y++) {
   if (y % 250 === 0 || y === years) {
     const alive = S.pols.filter((p) => p.alive),
       st = S.warStats;
+    const distinct=S.battles.filter(b=>b.a.tech!==b.b.tech && b.winner>=0);
+    const hills=S.battles.filter(b=>b.hill),flat=S.battles.filter(b=>!b.hill);
+    const rate=(wins:number,n:number)=>n?Number((wins/n).toFixed(3)):null;
     console.log(
       JSON.stringify({
+        techAdvantageWinRate:rate(distinct.filter(b=>b.winner===(b.a.tech>b.b.tech?b.a.polity:b.b.polity)).length,distinct.length),hillDefenderWinRate:rate(hills.filter(b=>b.winner===b.b.polity).length,hills.length),flatDefenderWinRate:rate(flat.filter(b=>b.winner===b.b.polity).length,flat.length),
         seed,
         year: S.year,
         population: S.ppl.count,
