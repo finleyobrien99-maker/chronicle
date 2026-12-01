@@ -11,6 +11,7 @@ import { newRoutes, tradeYear } from './trade';
 
 import { recordHistory } from './history';
 import { communityYear } from './community';
+import { institutionsYear, closedTo } from './institutions';
 import { bondsYear, prestigePull, danger, belongsHere, bondsOf, needs } from './bonds';
 import { setBondQueries } from './people';
 const P = () => S.ppl;
@@ -22,7 +23,7 @@ export function newSett(p: Polity, culture: number, x: number, y: number): Settl
   const s = {
     id: S.setts.length, name: word(S.cults[culture].lang, R() < .5 ? 2 : 3), polity: p.id, culture, x, y, tile: y * W + x, founded: S.year, founder: 0, alive: true,
     camp: !p.techs.has('agriculture'), pop: 0, adults: 0, households: 0, blds: [], nCore: 0, coreR: 1, st: mkStats(), foodRatio: 1, wealth: 0, budget: 0, labour: 10,
-    soil:1, woodland:1, grievance:0, speaker:0, quarantine:-1000000,
+    soil:1, woodland:1, grievance:0, speaker:0, quarantine:-1000000, guilds: [], lastFire: -1e9, debtors: 0, owed: 0,
     majority:0, council:[], reserve:0, relief:0, lastRelief:-1e9,
     hist: [], routes: 0, ftrade: 0, raided: -1e9, walls: false, plagueY: -1e9, plagueName: '', blessUntil: -1e9, lastFam: -1e9, toolsRatio: 0,
     avgInc: 1, foodPrice: 1, taxIn: 0, queueLen: 0, tradeProfit: 0, res: [], foodNeed: 0, moved: 0,
@@ -81,7 +82,7 @@ function abandon(s: Settlement) {
   if (!s.camp || s.polity === S.player) log(S.pols[s.polity], `${sTok(s)} was abandoned.`, s.polity === S.player ? 1 : 0);
 }
 export function plagueHit(s: Settlement, name: string, origin: boolean) {
-  if (!s.alive) return; const pol = S.pols[s.polity], p = P(); const sev = pol.techs.has('medicine') ? .06 : .3 + R() * .2; let lost = 0;
+  if (!s.alive) return; const pol = S.pols[s.polity], p = P(); const wells = Math.min(1, s.cnt[Bd.WELL] * 300 / Math.max(1, s.pop)); const sev = (pol.techs.has('medicine') ? .06 : .3 + R() * .2) * (1 - .35 * wells); let lost = 0;
   const illness=1+PLAGUE_A.findIndex(a=>name.includes(a))*PLAGUE_B.length+PLAGUE_B.findIndex(b=>name.endsWith(b));
   for (const i of s.res) { if (!p.alive[i] || p.sett[i] !== s.id || p.immunity[i]===illness) continue; const age = S.year - p.born[i]; const q = sev * (age < 5 || age > 60 ? 1.5 : 1) * (2 - p.health[i]) * .6; if (R() < q) { die(i, Dc.PLAGUE); lost++; } else { p.immunity[i]=illness; if (R() < .03) addEv(p.uid[i], Ev.SURVIVED_PLAGUE, s.id); } }
   if (s.council.length && lost>0) {s.quarantine=S.year+2;sHist(s,'The council closed the market roads for two years.');}
@@ -102,6 +103,7 @@ function chooseJob(i: number, s: Settlement, pol: Polity, open: number[], first:
     if (t & 1024 && (j === Jb.SOLDIER || j === Jb.MINER || j === Jb.QUARRIER)) v *= 1.15; if (t & 256 && j === Jb.SCHOLAR) v *= 1.3; if (t & 8 && j === Jb.PRIEST) v *= 1.4;
     if (t & 16 && j === Jb.MERCHANT) v *= 1.3; if (t & 32 && j === Jb.SOLDIER) v *= 1.3;
     v *= prestigePull(i, j);
+    if (s.guilds.length && j !== cur && closedTo(i, s, j)) v *= .25; // closed guilds keep outsiders out
     v *= .85 + R() * .3; if (j === cur) curV = v; if (v > bv) { bv = v; best = j; }
   }
   if (best < 0) return;
@@ -237,7 +239,7 @@ export function tick(visual: boolean) {
   if (R() < .02) S.droughts.push({ x: ri(0, W), y: ri(0, H), r: ri(20, 60), end: Y + ri(5, 25) }); S.droughts = S.droughts.filter(d => d.end > Y);
   for (let k = S.pendPlague.length - 1; k >= 0; k--) { const q = S.pendPlague[k]; if (q.y <= Y) { S.pendPlague.splice(k, 1); plagueHit(S.setts[q.s], q.name, false); } }
   peopleYear();
-  for (const s of S.setts) if (s.alive) { economy(s, S.pols[s.polity]); communityYear(s); bondsYear(s); }
+  for (const s of S.setts) if (s.alive) { economy(s, S.pols[s.polity]); communityYear(s); bondsYear(s); institutionsYear(s, S.pols[s.polity]); }
   tradeYear(visual);
   for (const pol of S.pols) if (pol.alive) polityYear(pol);
   diplomacy();

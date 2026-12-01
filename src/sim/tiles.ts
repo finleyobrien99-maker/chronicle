@@ -34,7 +34,7 @@ export function wearLine(a: number, b: number, amt: number) { for (const i of li
 export const isCore = (t: number) => !OUTER.has(t);
 export function setB(i: number, t: number, s: Settlement, era: number) {
   if (S.bT[i]) ruinAt(i, true);
-  S.bT[i] = t; S.bS[i] = s.id; S.bE[i] = era; s.blds.push(i); s.cnt[t]++; if (isCore(t)) s.nCore++; markDirty(i);
+  S.bT[i] = t; S.bS[i] = s.id; S.bE[i] = era; S.sponsor[i] = 0; S.builtYear[i] = S.year; s.blds.push(i); s.cnt[t]++; if (isCore(t)) s.nCore++; markDirty(i);
 }
 export function ruinAt(i: number, clear = false) {
   const sid = S.bS[i], t = S.bT[i];

@@ -85,6 +85,7 @@ worker.onmessage = e => {
   G.setts.clear(); for (const [id, x, y, pop, p, camp, name,culture,belief,plague] of m.setts) G.setts.set(id, { id, x, y, pop, p, camp: !!camp, name,culture,belief,plague });
   G.settSorted = [...G.setts.values()].sort((a, b) => b.pop - a.pop);
   for (let k = 0; k < m.di.length; k++) { const i = m.di[k]; G.bT[i] = m.dt[k]; G.bE[i] = m.de[k]; G.lvl[i] = m.dl[k]; map.setPix(i); }
+  if (m.di.length) G.bVer++;
   if (m.own) { G.own = m.own; map.terrDirty = true; }
   if(globeActive)globe?.traffic.accept(m.trav);
   for (const t of m.trav) { const back = t.kind === 'caravan' && Math.random() < .5; G.trav.push({ path: t.path, p: back ? t.path.length - 1 : 0, dir: back ? -1 : 1, sp: t.kind === 'army' ? 9 : t.kind === 'settlers' ? 5 : 4, kind: t.kind, col: t.col }); }
@@ -258,3 +259,5 @@ async function boot() {
 }
 boot();
 void JOBS;
+// handle for screenshot tests: ?debug in the URL
+if (location.search.includes('debug')) (window as any).__chron = { G, map, setSpeed, get globe() { return globe; } };

@@ -13,3 +13,7 @@ Rules of thumb:
   and after changes to sim code and compare the ms/250y figures and the era timeline (Bronze Age should arrive
   roughly 6,000–4,000 BCE).
 - `npm run build` must pass (it type-checks). Pushing to `main` deploys to GitHub Pages.
+- 3D view: the simulation never knows about it. `src/render3d/` reads the main-thread mirror (`G` in `src/state.ts`);
+  `G.bVer` bumps whenever building or road tiles change. Models are one unit per tile with +y up; place them with
+  `frameAt()` from `height.ts` so they sit on the terrain. Add `?debug` to the URL to get `window.__chron`
+  (`G`, `map`, `setSpeed`, `globe`) for headless screenshot checks.

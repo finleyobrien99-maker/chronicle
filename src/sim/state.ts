@@ -14,6 +14,10 @@ export class People {
   lastHunger!: Int32Array;
   // relationships: one close friend, one rival (with a grudge), one patron; patrons count their clients
   friend!: Int32Array; rival!: Int32Array; grudge!: Uint8Array; patron!: Int32Array; clients!: Uint8Array;
+  // money owed, and to whom
+  debt!: Float32Array; creditor!: Int32Array;
+  // public standing won by paying for things and running guilds
+  renown!: Uint8Array;
   uid!: Int32Array; sex!: Uint8Array; born!: Int16Array; sett!: Int32Array; father!: Int32Array; mother!: Int32Array; spouse!: Int32Array;
   job!: Uint8Array; skill!: Float32Array; wealth!: Float32Array; health!: Float32Array; hunger!: Uint8Array; culture!: Int16Array;
   name!: Int32Array; family!: Int32Array; traits!: Uint16Array; flags!: Uint8Array; jobYears!: Uint8Array; alive!: Uint8Array; income!: Float32Array; lastEv!: Int32Array; spouseSl!: Int32Array;
@@ -30,6 +34,7 @@ export class People {
     this.mentor = f(Int32Array,this.mentor); this.trust = f(Uint8Array,this.trust);
     this.lastHunger = f(Int32Array, this.lastHunger);
     this.friend = f(Int32Array, this.friend); this.rival = f(Int32Array, this.rival); this.grudge = f(Uint8Array, this.grudge); this.patron = f(Int32Array, this.patron); this.clients = f(Uint8Array, this.clients);
+    this.debt = f(Float32Array, this.debt); this.creditor = f(Int32Array, this.creditor); this.renown = f(Uint8Array, this.renown);
     this.cap = cap;
   }
   alloc(): number { let i = this.free.pop(); if (i === undefined) { if (this.hi >= this.cap) this.grow(this.cap * 2); i = this.hi++; } this.alive[i] = 1; this.count++; return i; }
@@ -68,6 +73,7 @@ export interface Settlement {
   jobN: Int32Array; jobSkill: Float32Array; jobInc: Float32Array; jobMarg: Float32Array;
   foodRatio: number; wealth: number; budget: number; labour: number; hist: [number, string][]; routes: number; ftrade: number;
   soil:number; woodland:number; grievance:number; speaker:number; quarantine:number;
+  guilds: number[]; lastFire: number; debtors: number; owed: number;
   majority:number;
   council: number[]; reserve:number; relief:number; lastRelief:number;
   raided: number; walls: boolean; plagueY: number; plagueName: string; blessUntil: number; lastFam: number; toolsRatio: number;
@@ -80,6 +86,7 @@ export interface Polity {
   rp: number; tgt: string | null; nS: number; pop: number; list: Settlement[]; contacts: Set<number>; wars: Set<number>; treasury: number; tax: number; agg: any; dynasty: number; lastElect: number;
   wageBill: number; taxTotal: number; soldiers: number; prodigy: number;
 }
+export interface Guild { id: number; sett: number; job: number; name: string; master: number; founded: number; purse: number; alive: boolean; hall: number; closed: boolean }
 export interface Culture { id: number; lang: Lang; name: string; lexicon:string[]; parent: number; male: number[]; female: number[]; founded: number }
 export interface Rel { truce:number; warsFought:number; r: number; war: boolean; weary: number; since: number; border: number; trade: number; att: number; gen: number; met: boolean }
 export interface Route { a: number; b: number; path: number[]; dead?: boolean }
@@ -95,6 +102,7 @@ export const S = {
   own: new Int32Array(N).fill(-1), bestD: new Float32Array(N), bT: new Uint8Array(N), bS: new Int32Array(N).fill(-1), bE: new Uint8Array(N), wear: new Float32Array(N),
   ppl: new People(1 << 16), dead: new Dead(1 << 19), ev: new Events(1 << 21),
   beliefs: [{name:'',founder:0,parent:0,norm:'',year:0}],
+  guilds: [] as Guild[], sponsor: new Int32Array(N), builtYear: new Int16Array(N),
   famous: new Map<number, FamousRec>(), notableEv: new Map<number, [number, number, number, number][]>(),
   names: [] as string[], nameIdx: new Map<string, number>(), families: [] as string[],
   setts: [] as Settlement[], pols: [] as Polity[], cults: [] as Culture[], rels: new Map<number, Rel>(), routes: [] as Route[], routeSet: new Set<number>(),

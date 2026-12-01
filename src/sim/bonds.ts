@@ -5,6 +5,7 @@ import { Ev, Dc, Jb, T_AMBITIOUS, T_CRUEL, T_KIND, T_CHARMING, T_GREEDY, T_CAUTI
 import { S, F_NOTABLE, log, sHist, sTok, type Settlement } from './state';
 import { R } from './rng';
 import { addEv, die, pLink, makeNotable, titles } from './people';
+import { personInstitutions } from './institutions';
 
 const P = () => S.ppl;
 const adult = (i: number, s: Settlement) => { const p = P(); return p.alive[i] && p.sett[i] === s.id && S.year - p.born[i] >= 14; };
@@ -120,7 +121,7 @@ export function bondsOf(i: number) {
   if (p.clients[i]) { const s = S.setts[p.sett[i]]; for (const j of s.res) if (p.alive[j] && p.patron[j] === p.uid[i]) clients.push(pLink(p.uid[j])); }
   return {
     friend: p.friend[i] ? pLink(p.friend[i]) : '', rival: p.rival[i] ? pLink(p.rival[i]) : '', grudge: p.grudge[i],
-    patron: p.patron[i] ? pLink(p.patron[i]) : '', clients,
+    patron: p.patron[i] ? pLink(p.patron[i]) : '', clients, inst: personInstitutions(i),
   };
 }
 /** Someone with a following: their clients back them when power is up for grabs. */

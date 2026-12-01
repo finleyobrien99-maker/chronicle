@@ -52,19 +52,19 @@ export const GOODS: GoodDef[] = [
 export const FOODS = [Gd.GRAIN, Gd.MEAT, Gd.FISH, Gd.FORAGE];
 
 // ---------- buildings ----------
-export const enum Bd { NONE, CENTRE, HOUSE, FIELD, PASTURE, GRANARY, TEMPLE, WORKSHOP, MINE, MARKET, DOCK, BARRACKS, LIBRARY, PALACE, FACTORY, STATION, POWER, HOSPITAL, UNI, RUIN, WALL, KILN, LOOM, FORGE, QUARRY, LUMBER }
-export const NB = 26;
-export const BLD_NAME = ['', 'Town centre', 'Homes', 'Fields', 'Pastures', 'Granaries', 'Temples', 'Workshops', 'Mines', 'Markets', 'Harbours', 'Barracks', 'Libraries', 'Palace', 'Factories', 'Railway station', 'Power station', 'Hospitals', 'University', 'Ruins', 'Walls', 'Kilns', 'Weaving sheds', 'Forges', 'Quarries', 'Lumber camps'];
+export const enum Bd { NONE, CENTRE, HOUSE, FIELD, PASTURE, GRANARY, TEMPLE, WORKSHOP, MINE, MARKET, DOCK, BARRACKS, LIBRARY, PALACE, FACTORY, STATION, POWER, HOSPITAL, UNI, RUIN, WALL, KILN, LOOM, FORGE, QUARRY, LUMBER, WELL, GUILDHALL }
+export const NB = 28;
+export const BLD_NAME = ['', 'Town centre', 'Homes', 'Fields', 'Pastures', 'Granaries', 'Temples', 'Workshops', 'Mines', 'Markets', 'Harbours', 'Barracks', 'Libraries', 'Palace', 'Factories', 'Railway station', 'Power station', 'Hospitals', 'University', 'Ruins', 'Walls', 'Kilns', 'Weaving sheds', 'Forges', 'Quarries', 'Lumber camps', 'Wells', 'Guildhalls'];
 // what the building costs to put up: [timber, stone, bricks, labour]
 export const BLD_COST: [number, number, number, number][] = [
   [0, 0, 0, 0], [0, 0, 0, 0], [3, 0, 0, 2], [0, 0, 0, 1], [1, 0, 0, 1], [6, 4, 0, 6], [6, 12, 0, 12], [6, 2, 0, 5], [6, 2, 0, 6], [6, 4, 0, 6],
   [10, 4, 0, 8], [8, 10, 0, 10], [8, 12, 0, 14], [20, 40, 0, 40], [10, 0, 30, 25], [10, 10, 20, 25], [10, 10, 40, 40], [8, 4, 20, 20], [10, 10, 30, 30],
-  [0, 0, 0, 0], [0, 6, 0, 3], [3, 4, 0, 5], [6, 1, 0, 4], [3, 6, 0, 6], [2, 0, 0, 3], [3, 0, 0, 2]];
+  [0, 0, 0, 0], [0, 6, 0, 3], [3, 4, 0, 5], [6, 1, 0, 4], [3, 6, 0, 6], [2, 0, 0, 3], [3, 0, 0, 2], [1, 5, 0, 4], [12, 14, 6, 16]];
 // buildings that sit outside the built-up core of a town
 export const OUTER = new Set<number>([Bd.FIELD, Bd.PASTURE, Bd.MINE, Bd.DOCK, Bd.RUIN, Bd.WALL, Bd.CENTRE, Bd.QUARRY, Bd.LUMBER]);
 export const BLD_PX: ([number, number, number] | null)[] = [null, [255, 150, 70], [210, 112, 82], [212, 192, 100], [168, 196, 108], [226, 196, 140], [250, 246, 236],
   [200, 160, 120], [70, 64, 60], [245, 120, 90], [150, 110, 80], [150, 70, 60], [160, 190, 220], [255, 215, 120], [120, 120, 128], [180, 180, 186],
-  [220, 224, 228], [255, 255, 255], [150, 180, 230], [96, 88, 80], [168, 162, 150], [196, 120, 80], [200, 190, 220], [90, 80, 80], [150, 146, 136], [120, 90, 60]];
+  [220, 224, 228], [255, 255, 255], [150, 180, 230], [96, 88, 80], [168, 162, 150], [196, 120, 80], [200, 190, 220], [90, 80, 80], [150, 146, 136], [120, 90, 60], [120, 170, 200], [228, 196, 120]];
 export const HOUSE_PX: [number, number, number][] = [[150, 104, 66], [196, 140, 92], [204, 118, 84], [210, 112, 82], [214, 106, 80], [206, 98, 78], [190, 92, 74], [160, 80, 70], [196, 202, 210], [214, 220, 228]];
 export const ROAD_PX: ([number, number, number] | null)[] = [null, [184, 150, 104], [156, 124, 92], [180, 180, 174], [84, 86, 92]];
 
@@ -107,9 +107,9 @@ export const T_AMBITIOUS = 1, T_CRUEL = 2, T_WISE = 4, T_PIOUS = 8, T_GREEDY = 1
 export const traitList = (mask: number) => TRAITS.filter((_, i) => mask & (1 << i));
 
 // life events (stored compactly, rendered into a life story)
-export const enum Ev { BORN, MARRIED, CHILD, JOB, MOVED, FOUNDED, RULER, INVENTED, BATTLE, WOUNDED, DIED, MASTER, RICH, WIDOWED, PRODIGY, EXODUS, PROPHET, HEIR, DEPOSED, CAPTURED, SURVIVED_PLAGUE, FAMINE, INHERITED, APPRENTICE, CONVERTED, FRIEND, RIVAL, PATRON, CLIENT, MOURNED, KILLED, FLED, RECONCILED, USURPED }
-export const DEATH_CAUSES = ['of old age', 'in childhood', 'of a fever', 'in childbirth', 'of hunger', 'of the plague', 'in battle', 'in a hunting accident', 'after a bad fall', 'of a winter sickness', 'of a wound that festered', 'of poison, some whisper', 'in an earthquake', 'peacefully in their sleep', 'at sea', 'of a weak heart', 'at the hands of a rival'];
-export const enum Dc { OLD, CHILD, FEVER, CHILDBIRTH, HUNGER, PLAGUE, BATTLE, HUNT, FALL, WINTER, WOUND, POISON, QUAKE, SLEEP, SEA, HEART, MURDER }
+export const enum Ev { BORN, MARRIED, CHILD, JOB, MOVED, FOUNDED, RULER, INVENTED, BATTLE, WOUNDED, DIED, MASTER, RICH, WIDOWED, PRODIGY, EXODUS, PROPHET, HEIR, DEPOSED, CAPTURED, SURVIVED_PLAGUE, FAMINE, INHERITED, APPRENTICE, CONVERTED, FRIEND, RIVAL, PATRON, CLIENT, MOURNED, KILLED, FLED, RECONCILED, USURPED, GUILDMASTER, BORROWED, REPAID, DEFAULTED, FUNDED, FIRE }
+export const DEATH_CAUSES = ['of old age', 'in childhood', 'of a fever', 'in childbirth', 'of hunger', 'of the plague', 'in battle', 'in a hunting accident', 'after a bad fall', 'of a winter sickness', 'of a wound that festered', 'of poison, some whisper', 'in an earthquake', 'peacefully in their sleep', 'at sea', 'of a weak heart', 'at the hands of a rival', 'in a great fire'];
+export const enum Dc { OLD, CHILD, FEVER, CHILDBIRTH, HUNGER, PLAGUE, BATTLE, HUNT, FALL, WINTER, WOUND, POISON, QUAKE, SLEEP, SEA, HEART, MURDER, FIRE }
 
 // ---------- technology ----------
 export interface TechDef { id: string; n: string; c: number; r: string[]; inv: number; f?: (a: Agg) => number }

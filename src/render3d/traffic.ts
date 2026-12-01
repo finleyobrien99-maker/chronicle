@@ -1,7 +1,8 @@
-import { Color, InstancedMesh, MeshBasicMaterial, Object3D, SphereGeometry } from 'three';
+// Caravans, settlers and armies on the move: carts on land, boats at sea, banners for armies.
+import { Color, InstancedMesh, Matrix4, MeshStandardMaterial } from 'three';
 import { W } from '../shared/data';
-import { normalAt } from './camera';
-import { radius } from './adapter';
+import { frameAt, isLand } from './height';
+import { bannerModel, boatModel, cartModel } from './models';
 
 interface Journey {
   path: number[];
@@ -10,44 +11,42 @@ interface Journey {
 }
 const budget = 256;
 export class Traffic {
-  mesh = new InstancedMesh(new SphereGeometry(1, 5, 4), new MeshBasicMaterial(), budget);
+  private carts = new InstancedMesh(cartModel(), new MeshStandardMaterial({ vertexColors: true, roughness: .85, flatShading: true }), budget);
+  private boats = new InstancedMesh(boatModel(), new MeshStandardMaterial({ vertexColors: true, roughness: .8, flatShading: true }), budget);
+  private armies = new InstancedMesh(bannerModel(), new MeshStandardMaterial({ vertexColors: true, roughness: .8, flatShading: true }), budget);
+  meshes = [this.carts, this.boats, this.armies];
   private journeys: { trip: Journey; at: number }[] = [];
-  private dummy = new Object3D();
+  private m = new Matrix4();
   private colour = new Color();
+  set visible(v: boolean) { for (const m of this.meshes) m.visible = v; }
   constructor() {
-    this.mesh.count = 0;
-    this.mesh.frustumCulled = false;
+    for (const m of this.meshes) { m.count = 0; m.frustumCulled = false; m.castShadow = true; m.setColorAt(0, this.colour.setRGB(1, 1, 1)); }
   }
   accept(journeys: Journey[]) {
     for (const trip of journeys) if (trip.path.length > 1) this.journeys.push({ trip, at: 0 });
     if (this.journeys.length > budget) this.journeys.splice(0, this.journeys.length - budget);
   }
   update(seconds: number, distance: number) {
-    this.mesh.count = 0;
+    for (const m of this.meshes) m.count = 0;
+    const scale = Math.max(1, Math.min(14, distance / .018));
     for (const move of this.journeys) {
       const { trip } = move;
       move.at += seconds * (trip.kind === 'army' ? 9 : 4);
       const k = Math.floor(move.at);
       if (k >= trip.path.length - 1) continue;
-      const a = trip.path[k],
-        b = trip.path[k + 1],
-        t = move.at - k;
-      normalAt(
-        (a % W) * (1 - t) + (b % W) * t + 0.5,
-        Math.floor(a / W) * (1 - t) + Math.floor(b / W) * t + 0.5,
-        this.dummy.position,
-      );
-      this.dummy.position.multiplyScalar(radius(a) * (1 - t) + radius(b) * t + 0.0008);
-      this.dummy.scale.setScalar(
-        Math.max(0.00045, Math.min(0.004, distance * 0.004)) * (trip.kind === 'army' ? 1.5 : 1),
-      );
-      this.dummy.updateMatrix();
-      this.mesh.setMatrixAt(this.mesh.count, this.dummy.matrix);
+      const a = trip.path[k], b = trip.path[k + 1], t = move.at - k;
+      let ax = a % W, bx = b % W;
+      if (bx - ax > W / 2) bx -= W; else if (ax - bx > W / 2) bx += W;
+      const ay = Math.floor(a / W), by = Math.floor(b / W);
+      const x = ax + (bx - ax) * t + .5, y = ay + (by - ay) * t + .5;
+      const heading = Math.atan2(bx - ax, by - ay) - Math.PI / 2;
+      const mesh = trip.kind === 'army' ? this.armies : isLand(x, y) ? this.carts : this.boats;
+      frameAt(x, y, this.m, scale * (trip.kind === 'army' ? 1.3 : 1), heading, 0);
+      mesh.setMatrixAt(mesh.count, this.m);
       const [r, g, bcol] = trip.col;
-      this.mesh.setColorAt(this.mesh.count++, this.colour.setHex((r << 16) | (g << 8) | bcol));
+      mesh.setColorAt(mesh.count++, trip.kind === 'army' ? this.colour.setRGB(r / 255, g / 255, bcol / 255) : this.colour.setRGB(1, 1, 1));
     }
     this.journeys = this.journeys.filter((m) => m.at < m.trip.path.length - 1);
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    for (const m of this.meshes) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   }
 }

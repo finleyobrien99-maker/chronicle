@@ -7,6 +7,7 @@ import { lifeStory, nameOfUid, pLink, titles, epithets, personRec } from './peop
 import { cTok, civName, getRel, rulerSlot } from './polity';
 import { claimR } from './tiles';
 import { wantedBlds } from './economy';
+import { townPolitics } from './institutions';
 
 export function settInfo(id: number) {
   const s = S.setts[id]; if (!s) return null; const p = S.pols[s.polity], P = S.ppl;
@@ -28,7 +29,7 @@ export function settInfo(id: number) {
     words: S.cults[s.culture].lexicon.map((word,i)=>[meanings[i],word]),
     sharedWords: S.pols[S.player] ? intelligibility(S.cults[s.culture].lexicon,S.cults[S.pols[S.player].culture].lexicon) : 0,
     council: s.council.map(pLink), reserve:s.reserve, relief:s.relief, taxes:s.taxIn, budget:s.budget,
-    queue: s.queueLen,
+    queue: s.queueLen, politics: s.camp ? null : townPolitics(s),
   };
 }
 export function polityInfo(id: number) {
@@ -61,9 +62,13 @@ export function walkers(x0: number, y0: number, x1: number, y1: number, max: num
   const setts = S.setts.filter(s => s.alive && s.x >= x0 - 15 && s.x <= x1 + 15 && s.y >= y0 - 15 && s.y <= y1 + 15);
   const per = Math.max(10, Math.floor(max / Math.max(1, setts.length)));
   for (const s of setts) {
-    const houses = s.blds.filter(i => S.bT[i] === Bd.HOUSE), byType = new Map<number, number[]>();
+    // the rich live in the middle of town, the poor out on the edge
+    const houses = s.blds.filter(i => S.bT[i] === Bd.HOUSE).sort((a, b) => ((a % W - s.x) ** 2 + ((a / W | 0) - s.y) ** 2) - ((b % W - s.x) ** 2 + ((b / W | 0) - s.y) ** 2)), byType = new Map<number, number[]>();
     for (const i of s.blds) { const t = S.bT[i]; let l = byType.get(t); if (!l) byType.set(t, l = []); l.push(i); }
     const res = s.res.filter(i => P.alive[i] && P.sett[i] === s.id); const r = claimR(s);
+    const purse = (i: number) => { const sp = P.slot(P.spouse[i]); return P.wealth[i] + (sp >= 0 ? P.wealth[sp] : 0); };
+    const ranked = res.filter(i => S.year - P.born[i] >= 15).sort((a, b) => purse(b) - purse(a)), rank = new Map<number, number>();
+    ranked.forEach((i, k) => rank.set(P.uid[i], k / Math.max(1, ranked.length - 1)));
     if(priority){
       const important=new Set(priority);
       important.add(S.pols[s.polity].ruler);
@@ -77,7 +82,8 @@ export function walkers(x0: number, y0: number, x1: number, y1: number, max: num
     for (let k = 0; k < Math.min(per, res.length) && out.length < max*6; k++) {
       const i = res[priority || res.length <= per ? k : Math.floor(hash(s.id, k, 3) * res.length)];
       const hk = P.slot(P.spouse[i]) >= 0 ? Math.min(P.uid[i], P.spouse[i]) : (S.year - P.born[i] < 15 ? (P.mother[i] || P.uid[i]) : P.uid[i]);
-      const home = houses.length ? houses[Math.floor(hash(hk, 1) * houses.length)] : s.tile;
+      const pct = rank.get(hk) ?? rank.get(P.uid[i]) ?? hash(hk, 7);
+      const home = houses.length ? houses[Math.min(houses.length - 1, Math.floor((pct * .8 + hash(hk, 1) * .2) * houses.length))] : s.tile;
       const j = P.job[i]; let work = home;
       const bl = byType.get(JOBS[j].bld);
       if (bl && bl.length) work = bl[Math.floor(hash(P.uid[i], 2) * bl.length)];

@@ -1,6 +1,7 @@
 // The economy: every settlement has a market with stocks and prices. Workers produce goods,
 // households consume them, prices move with supply and demand, and people pick the jobs
 // that pay best. Buildings appear because the people working there need them.
+import { findSponsor } from './institutions';
 import { Gd, GOODS, NG, FOODS, Jb, NJ, JOBS, Bd, BLD_COST, R_COP, R_TIN, R_IRON, R_COAL, R_GOLD, W } from '../shared/data';
 import { S, sHist, type Settlement, type Polity } from './state';
 import { R, clamp } from './rng';
@@ -162,11 +163,12 @@ export function wantedBlds(s: Settlement, p: Polity) {
   w[Bd.DOCK] = pw(N[Jb.FISHER] / 6, .75); w[Bd.MARKET] = pw(N[Jb.MERCHANT] / 5, .8); w[Bd.BARRACKS] = pw(N[Jb.SOLDIER] / 15, .8);
   w[Bd.TEMPLE] = pw(N[Jb.PRIEST] / 4, .8) + (p.faith > S.year && s.id === p.capital ? 1 : 0); w[Bd.LIBRARY] = pw(N[Jb.SCHOLAR] / 6, .8); w[Bd.FACTORY] = pw(N[Jb.FACTORY] / 15, .85);
   w[Bd.HOSPITAL] = pw(N[Jb.DOCTOR] / 8, .8); if (p.capital === s.id && p.techs.has('bronze') && s.pop > 150) w[Bd.PALACE] = 1;
+  if (p.techs.has('agriculture') && s.pop > 60) w[Bd.WELL] = pw(s.pop / 350, .9);
   if (p.techs.has('pottery') && s.pop > 120) w[Bd.GRANARY] = pw(s.pop / 800, .5);
   if (p.techs.has('railways') && s.pop > 1500) w[Bd.STATION] = 1; if (p.techs.has('electricity') && s.pop > 4000) w[Bd.POWER] = 1; if (p.techs.has('science') && s.pop > 5000) w[Bd.UNI] = 1;
   return w;
 }
-const ORDER = [Bd.HOUSE, Bd.FIELD, Bd.PALACE, Bd.TEMPLE, Bd.GRANARY, Bd.PASTURE, Bd.MARKET, Bd.DOCK, Bd.KILN, Bd.LOOM, Bd.FORGE, Bd.WORKSHOP, Bd.MINE, Bd.QUARRY, Bd.LUMBER, Bd.BARRACKS, Bd.LIBRARY, Bd.FACTORY, Bd.STATION, Bd.HOSPITAL, Bd.UNI, Bd.POWER];
+const ORDER = [Bd.HOUSE, Bd.FIELD, Bd.PALACE, Bd.TEMPLE, Bd.GRANARY, Bd.WELL, Bd.PASTURE, Bd.MARKET, Bd.DOCK, Bd.KILN, Bd.LOOM, Bd.FORGE, Bd.WORKSHOP, Bd.MINE, Bd.QUARRY, Bd.LUMBER, Bd.BARRACKS, Bd.LIBRARY, Bd.FACTORY, Bd.STATION, Bd.HOSPITAL, Bd.UNI, Bd.POWER];
 const FREE = new Set<number>([Bd.FIELD, Bd.PASTURE, Bd.LUMBER]);
 function build(s: Settlement, p: Polity) {
   const w = wantedBlds(s, p); let q = 0, budget = 1 + Math.floor(Math.log10(s.pop + 1)) * 2;
@@ -179,6 +181,7 @@ function build(s: Settlement, p: Polity) {
       if (!FREE.has(t) && !s.camp && (s.stock[Gd.WOOD] < wd * .5 || (stn > 0 && s.stock[Gd.STONE] + s.stock[Gd.BRICKS] < stn * .5))) { s.demand[Gd.WOOD] += wd; s.demand[Gd.STONE] += stn; if (brk) s.demand[Gd.BRICKS] += brk; break; }
       if (t === Bd.MINE) { let ok = false; for (const [bit] of ORE_GOOD) if ((ores & bit) && placeBuilding(s, t, p.era, bit)) { ok = true; break; } if (!ok) break; }
       else if (!placeBuilding(s, t, p.era)) break;
+      findSponsor(s, t, s.blds[s.blds.length - 1]);
       s.labour -= lab; if (!s.camp && !FREE.has(t)) { s.stock[Gd.WOOD] = Math.max(0, s.stock[Gd.WOOD] - wd); const fromStone = Math.min(s.stock[Gd.STONE], stn); s.stock[Gd.STONE] -= fromStone; s.stock[Gd.BRICKS] = Math.max(0, s.stock[Gd.BRICKS] - (stn - fromStone) - (useBrick ? brk : 0)); s.demand[Gd.WOOD] += wd; s.demand[Gd.STONE] += stn; }
       budget--; if (p.reign) p.reign.built++; q--;
       if (t === Bd.PALACE && s.pop > 400) sHist(s, 'A palace was raised for the ruler.');

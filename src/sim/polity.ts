@@ -7,6 +7,7 @@ import { newLang, mutateLang, word } from './names';
 import { addEv, makeNotable, pLinkSlot, pLink, titles, die, fullName, nameOfUid, epithets } from './people';
 import { lineTiles, ruinAt, settsNear } from './tiles';
 import { following } from './bonds';
+import { masterSet } from './institutions';
 
 export const cTok = (p: Polity) => `[[c:${p.id}:${civName(p)}]]`;
 export const cTokCap = (p: Polity) => { const n = civName(p); return `[[c:${p.id}:${n[0].toUpperCase() + n.slice(1)}]]`; };
@@ -69,8 +70,8 @@ function livingChildren(uid: number, p: Polity) {
   return out.sort((a, b) => P.born[a] - P.born[b]);
 }
 function bestCommoner(p: Polity, s: Settlement | undefined, minAge = 25) {
-  const P = S.ppl; let best = -1, bs = -1;
-  for (const i of s ? s.res : []) { if (!P.alive[i] || P.sett[i] !== s!.id) continue; const age = S.year - P.born[i]; if (age < minAge) continue; const sc = P.wealth[i] + P.skill[i] * 10 + (P.job[i] === Jb.NOBLE ? 50 : 0) + following(i) * 8 + R() * 5 + (age > 35 ? 5 : 0); if (sc > bs) { bs = sc; best = i; } }
+  const P = S.ppl; let best = -1, bs = -1; const masters = masterSet();
+  for (const i of s ? s.res : []) { if (!P.alive[i] || P.sett[i] !== s!.id) continue; const age = S.year - P.born[i]; if (age < minAge) continue; const sc = P.wealth[i] + P.skill[i] * 10 + (P.job[i] === Jb.NOBLE ? 50 : 0) + following(i) * 8 + P.renown[i] * 2 + (masters.has(P.uid[i]) ? 12 : 0) + R() * 5 + (age > 35 ? 5 : 0); if (sc > bs) { bs = sc; best = i; } }
   return best;
 }
 export function succeed(p: Polity, deadUid: number) {

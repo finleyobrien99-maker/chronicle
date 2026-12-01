@@ -52,7 +52,7 @@ export function spawn(s: Settlement, age: number, sex: number, family: number, f
   const caregiver=p.slot(mother || father);
   p.belief[i]=caregiver>=0 ? p.belief[caregiver] : 0;
   p.mentor[i]=0; p.trust[i]=0;
-  p.lastHunger[i] = -1000000; p.friend[i] = 0; p.rival[i] = 0; p.grudge[i] = 0; p.patron[i] = 0; p.clients[i] = 0;
+  p.lastHunger[i] = -1000000; p.friend[i] = 0; p.rival[i] = 0; p.grudge[i] = 0; p.patron[i] = 0; p.clients[i] = 0; p.debt[i] = 0; p.creditor[i] = 0; p.renown[i] = 0;
   p.uid[i] = uid; p.uidSlot.set(uid, i); p.sex[i] = sex; p.born[i] = S.year - age; p.sett[i] = s.id; p.father[i] = father; p.mother[i] = mother; p.spouse[i] = 0; p.spouseSl[i] = -1;
   p.job[i] = age < 15 ? Jb.CHILD : age >= 60 ? Jb.ELDER : (s.camp ? (R() < .5 ? Jb.FORAGER : Jb.HUNTER) : Jb.FARMER);
   p.skill[i] = age < 15 ? 0 : .5 + R() * .4; p.wealth[i] = 0; p.health[i] = .9; p.hunger[i] = 0; p.culture[i] = s.culture; p.family[i] = family;
@@ -154,6 +154,12 @@ function evText(t: number, a: number, b: number, sex: number): string {
     case Ev.FLED: return `Fled the danger in ${sLink(a)} for ${sLink(b)}.`;
     case Ev.RECONCILED: return `Made peace with their old rival ${pLink(a)}.`;
     case Ev.USURPED: return `Seized power from the rightful heir, ${pLink(a)}.`;
+    case Ev.GUILDMASTER: return `Became master of the ${S.guilds[a]?.name ?? 'guild'}.`;
+    case Ev.BORROWED: return `Borrowed money from ${pLink(a)} to get by.`;
+    case Ev.REPAID: return `Paid off their debt to ${pLink(a)}.`;
+    case Ev.DEFAULTED: return `Could not repay ${pLink(a)} and lost everything they had.`;
+    case Ev.FUNDED: return `Paid for a new ${(BLD_ONE_[a] ?? 'building').toLowerCase()} in ${sLink(b)}.`;
+    case Ev.FIRE: return `Lost their home in the great fire of ${sLink(a)}.`;
     case Ev.INHERITED: return `Inherited savings worth about ${b} from ${pLink(a)}.`;
     case Ev.FOUNDED: return `Led settlers to found ${sLink(a)}.`;
     case Ev.RULER: return `Became ${b ? 'ruler' : 'leader'} of ${polLink(a)}.`;
@@ -179,6 +185,7 @@ function evText(t: number, a: number, b: number, sex: number): string {
 let polLink: (id: number) => string = () => '';
 export function setPolLink(f: (id: number) => string) { polLink = f; }
 
+const BLD_ONE_ = ['', 'Town centre', 'Home', 'Field', 'Pasture', 'Granary', 'Temple', 'Workshop', 'Mine', 'Market', 'Harbour', 'Barracks', 'Library', 'Palace', 'Factory', 'Railway station', 'Power station', 'Hospital', 'University', 'Ruin', 'Wall', 'Kiln', 'Weaving shed', 'Forge', 'Quarry', 'Lumber camp', 'Well', 'Guildhall'];
 let bondsOf: (sl: number) => any = () => null, needsOf: (sl: number) => any = () => null;
 export function setBondQueries(b: (sl: number) => any, n: (sl: number) => any) { bondsOf = b; needsOf = n; }
 export function lifeStory(uid: number) {

@@ -69,8 +69,13 @@ Only needed if you change `tools/build_earth.py`. Put these in `tools/earthsrc/`
   - `people.ts` names, families, life events, life stories
   - `bonds.ts` friends, rivals, patrons, and the needs behind people's choices
   - `community.ts` teachings, granary councils, grievances and spokespeople
+  - `institutions.ts` guilds, moneylenders and debt, benefactors who pay for public works, wells and great fires
   - `trade.ts`, `tiles.ts`, `god.ts`, `query.ts`, `worker.ts`
 - `src/render/map.ts` draws the world with Canvas 2D: terrain, territories, buildings, roads, rivers, walking people.
+- `src/render3d/` the 3D Earth (three.js): `height.ts` the land's shape, lakes and rivers; `terrain.ts` the surface
+  patches and the one shader that paints land, sea, fields, yards and roads; `models.ts` low-poly buildings, trees,
+  people and travellers; `flora.ts` forests near the camera; `sky.ts` stars, atmosphere, clouds and polar caps;
+  `scene.ts` lighting, shadows, buildings, labels and picking.
 - `src/ui/` the sidebar panels. `src/shared/data.ts` holds every table (biomes, goods, jobs, buildings, techs).
 - `tools/build_earth.py` turns the source data into `public/earth/earth.png` (one pixel per map tile).
 

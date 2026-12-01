@@ -201,6 +201,8 @@ function drawB(ctx: CanvasRenderingContext2D, t: number, e: number, pol: number,
     case Bd.HOSPITAL: box('#f4f4f2'); box('#d63a2f', x + s * .4, y + s * .15, s * .2, s * .7); box('#d63a2f', x + s * .15, y + s * .4, s * .7, s * .2); break;
     case Bd.UNI: box('#3f5f8a'); box('#e8eef5', x + s * .2, y + s * .2, s * .6, s * .25); break;
     case Bd.RUIN: ctx.fillStyle = '#6b6259'; ctx.fillRect(x + s * .1, y + s * .5, s * .3, s * .3); ctx.fillRect(x + s * .55, y + s * .3, s * .25, s * .45); ctx.fillRect(x + s * .3, y + s * .15, s * .15, s * .2); break;
+    case Bd.WELL: ctx.fillStyle = '#9b968c'; ctx.beginPath(); ctx.arc(x + s / 2, y + s / 2, s * .36, 0, 7); ctx.fill(); ctx.fillStyle = '#3f7fa2'; ctx.beginPath(); ctx.arc(x + s / 2, y + s / 2, s * .2, 0, 7); ctx.fill(); break;
+    case Bd.GUILDHALL: box('rgba(0,0,0,.22)', x + s * .12, y + s * .2, s, s * .85); box('#e4c478', x - m * .5, y + s * .25, s + m, s * .75); ctx.fillStyle = '#7a3b2e'; ctx.beginPath(); ctx.moveTo(x - m, y + s * .32); ctx.lineTo(x + s / 2, y - s * .1); ctx.lineTo(x + s + m, y + s * .32); ctx.fill(); box('#c0392b', x + s * .45, y - s * .3, s * .08, s * .3); break;
     case Bd.WALL: ctx.fillStyle = e < 3 ? '#7a5a3a' : '#9b968c'; ctx.fillRect(px + z * .1, py + z * .1, z * .8, z * .8); ctx.strokeStyle = 'rgba(0,0,0,.3)'; ctx.lineWidth = 1; ctx.strokeRect(px + z * .1, py + z * .1, z * .8, z * .8); break;
   }
 }
